@@ -1,3 +1,11 @@
+
+
+
+
+
+
+//Geminiでこの辺変えまくってるから注意
+
 import { createClient } from
   "https://jsdelivr.net";
 
