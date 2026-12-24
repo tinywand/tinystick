@@ -1,15 +1,17 @@
-import { createClient } from
-  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+//import { createClient } from
+  //"https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+import { supabase } from "./supabase-client.js";
 
 // ======================================
 // Supabase接続設定
 // ======================================
 
-const SUPABASE_URL =
-  "https://mhvuhhovskpbzerkioke.supabase.co/rest/v1/";
+//const SUPABASE_URL =
+  //"https://mhvuhhovskpbzerkioke.supabase.co/rest/v1/";
 
-const SUPABASE_KEY =
-  "sb_publishable_BsoP78nhe_ktp-9sPFRbUw_ZpK5Auk9y";
+//const SUPABASE_KEY =
+  //"sb_publishable_BsoP78nhe_ktp-9sPFRbUw_ZpK5Auk9y";
 
 // ======================================
 // Supabase初期化
