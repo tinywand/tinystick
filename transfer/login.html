@@ -1,1 +1,137 @@
+<!DOCTYPE html>
+<html lang="ja">
 
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+
+  <meta name="robots" content="noindex,nofollow">
+
+  <title>Tinywand Transfer - Login</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #f0f4fa;
+      font-family: Arial, sans-serif;
+      color: #24324a;
+    }
+
+    .login-box {
+      width: min(90%, 400px);
+      padding: 30px;
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 8px 30px #00000012;
+    }
+
+    h1 {
+      font-size: 23px;
+      margin-bottom: 5px;
+    }
+
+    .subtitle {
+      color: #64748b;
+      font-size: 13px;
+      margin-bottom: 25px;
+    }
+
+    label {
+      display: block;
+      margin-top: 15px;
+      font-size: 14px;
+    }
+
+    input {
+      display: block;
+      width: 100%;
+      padding: 12px;
+      margin-top: 6px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+
+    button {
+      width: 100%;
+      padding: 13px;
+      margin-top: 25px;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: white;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+    }
+
+    #message {
+      margin-top: 15px;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+
+<body>
+
+  <main class="login-box">
+
+    <h1>Tinywand Transfer</h1>
+
+    <p class="subtitle">
+      端末間データ転送ドック
+    </p>
+
+    <form id="loginForm">
+
+      <label for="username">
+        ユーザーID
+      </label>
+
+      <input
+        id="username"
+        type="text"
+        pattern="[A-Za-z]{4,24}"
+        maxlength="24"
+        autocomplete="username"
+        required
+      >
+
+      <label for="password">
+        パスワード
+      </label>
+
+      <input
+        id="password"
+        type="password"
+        minlength="8"
+        autocomplete="current-password"
+        required
+      >
+
+      <button id="loginButton" type="submit">
+        ログイン
+      </button>
+
+    </form>
+
+    <p id="message" role="status"></p>
+
+  </main>
+
+  <script type="module" src="js/auth.js"></script>
+
+</body>
+</html>
