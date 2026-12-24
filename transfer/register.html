@@ -1,1 +1,189 @@
+<!DOCTYPE html>
+<html lang="ja">
 
+<head>
+  <meta charset="UTF-8">
+
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+
+  <meta name="robots" content="noindex,nofollow">
+
+  <title>新規登録 | Tinywand Transfer</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #f0f4fa;
+      font-family: Arial, sans-serif;
+      color: #24324a;
+    }
+
+    .register-box {
+      width: min(92%, 420px);
+      background: white;
+      padding: 28px;
+      border-radius: 14px;
+      box-shadow: 0 8px 30px #00000012;
+    }
+
+    h1 {
+      font-size: 22px;
+      margin: 0 0 8px;
+    }
+
+    .subtitle {
+      color: #64748b;
+      font-size: 13px;
+      margin-bottom: 22px;
+    }
+
+    label {
+      display: block;
+      margin-top: 15px;
+      font-size: 14px;
+    }
+
+    input {
+      display: block;
+      width: 100%;
+      padding: 11px;
+      margin-top: 6px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+
+    button {
+      width: 100%;
+      margin-top: 24px;
+      padding: 12px;
+      background: #2563eb;
+      border: none;
+      border-radius: 8px;
+      color: white;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    .back {
+      display: block;
+      text-align: center;
+      margin-top: 18px;
+      font-size: 14px;
+    }
+
+    .notice {
+      margin-top: 18px;
+      padding: 12px;
+      background: #fff4d9;
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.7;
+    }
+
+    #message {
+      margin-top: 15px;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+
+<body>
+
+  <main class="register-box">
+
+    <h1>新規ユーザー登録</h1>
+
+    <p class="subtitle">
+      Tinywand Transfer
+    </p>
+
+    <form id="registerForm">
+
+      <label for="username">
+        ユーザーID（英字4～24文字）
+      </label>
+
+      <input
+        id="username"
+        type="text"
+        pattern="[A-Za-z]{4,24}"
+        maxlength="24"
+        autocomplete="username"
+        required
+      >
+
+      <label for="password">
+        パスワード（8文字以上）
+      </label>
+
+      <input
+        id="password"
+        type="password"
+        minlength="8"
+        autocomplete="new-password"
+        required
+      >
+
+      <label for="passwordConfirm">
+        パスワード確認
+      </label>
+
+      <input
+        id="passwordConfirm"
+        type="password"
+        minlength="8"
+        autocomplete="new-password"
+        required
+      >
+
+      <label for="registrationCode">
+        登録用キー
+      </label>
+
+      <input
+        id="registrationCode"
+        type="password"
+        autocomplete="off"
+        required
+      >
+
+      <button id="registerButton" type="submit">
+        アカウントを作成
+      </button>
+
+    </form>
+
+    <p id="message" role="status"></p>
+
+    <div class="notice">
+      本サービスは端末間の一時的なデータ受け渡し用です。
+      登録したページは作成から7日後に削除されます。
+      パスワードを忘れた場合、原則として復旧できません。
+      忘れたザコは再登録してください。
+    </div>
+
+    <a class="back" href="./login.html">
+      ログイン画面へ戻る
+    </a>
+
+  </main>
+
+  <script type="module" src="./js/register.js"></script>
+
+</body>
+</html>
