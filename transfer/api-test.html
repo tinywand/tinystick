@@ -4,51 +4,167 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <title>Transfer API Test</title>
+  <title>Tinywand Transfer API Test</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 600px;
+      margin: 30px auto;
+      padding: 15px;
+      background: #f8fafc;
+      color: #1e293b;
+    }
+
+    button {
+      padding: 12px 18px;
+      margin: 8px 0;
+      background: #2563eb;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+    }
+
+    pre {
+      white-space: pre-wrap;
+      word-break: break-word;
+      padding: 15px;
+      background: white;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+    }
+  </style>
 </head>
+
 <body>
 
-  <h1>Supabase接続テスト</h1>
+  <h1>Supabase保存テスト</h1>
 
-  <button id="testButton">
-    ページ一覧を取得
+  <p>
+    ページとテキストをSupabaseに保存します。
+  </p>
+
+  <button id="createTest">
+    ① テストページを作成
   </button>
 
-  <pre id="result" aria-live="polite"></pre>
+  <button id="saveText" disabled>
+    ② テストテキストを保存
+  </button>
+
+  <button id="readTest" disabled>
+    ③ 保存データを読み込む
+  </button>
+
+  <pre id="result" aria-live="polite">
+    テスト開始前
+  </pre>
 
   <script type="module">
-    import { getPages } from "./js/transfer-api.js";
 
-    const button = document.getElementById("testButton");
-    const result = document.getElementById("result");
+    import {
+      createPage,
+      createTextBlock,
+      getBlocks
+    } from "./js/transfer-api.js";
 
-    button.addEventListener("click", async () => {
+    const result =
+      document.getElementById("result");
 
-      button.disabled = true;
-      result.textContent = "取得中...";
+    const createButton =
+      document.getElementById("createTest");
+
+    const saveButton =
+      document.getElementById("saveText");
+
+    const readButton =
+      document.getElementById("readTest");
+
+    let testPageId = null;
+
+    function show(message) {
+      result.textContent = message;
+    }
+
+    createButton.addEventListener("click", async () => {
+
+      createButton.disabled = true;
+
+      show("テストページを作成しています...");
 
       try {
 
-        const pages = await getPages();
+        const page =
+          await createPage("接続テスト");
 
-        result.textContent =
-          "取得成功\n" +
-          JSON.stringify(pages, null, 2);
+        testPageId = page.id;
+
+        show(
+          "ページ作成成功\n" +
+          "ページID：" + testPageId
+        );
+
+        saveButton.disabled = false;
 
       } catch (error) {
 
-        result.textContent =
-          "取得失敗\n" + error.message;
+        show("ページ作成失敗\n" + error.message);
 
-        console.error(error);
-
-      } finally {
-
-        button.disabled = false;
-
+        createButton.disabled = false;
       }
-
     });
+
+    saveButton.addEventListener("click", async () => {
+
+      saveButton.disabled = true;
+
+      show("テストテキストを保存しています...");
+
+      try {
+
+        await createTextBlock(
+          testPageId,
+          "Tinywand Transfer 保存テスト成功",
+          0
+        );
+
+        show("テキスト保存成功");
+
+        readButton.disabled = false;
+
+      } catch (error) {
+
+        show("テキスト保存失敗\n" + error.message);
+
+        saveButton.disabled = false;
+      }
+    });
+
+    readButton.addEventListener("click", async () => {
+
+      show("保存データを取得しています...");
+
+      try {
+
+        const blocks =
+          await getBlocks(testPageId);
+
+        show(
+          "取得成功\n" +
+          JSON.stringify(blocks, null, 2)
+        );
+
+      } catch (error) {
+
+        show("取得失敗\n" + error.message);
+      }
+    });
+
   </script>
 
 </body>
