@@ -64,9 +64,7 @@
       長期保存には使用しないでください。
 
       <span>
-        Ver.4試作：この端末のブラウザー内保存のみ。
-        ID認証・端末間同期・サーバーでの自動削除・
-        30MB容量制限は未実装です。
+        1アカウント最大5ページ・合計30MBまでクラウド保存できます（期限切れページとファイルは自動削除されます）。
       </span>
     </div>
 
@@ -106,6 +104,7 @@
         </label>
 
         <span id="expiry"></span>
+        <span id="storageUsage"></span>
         <span id="count"></span>
 
       </div>
@@ -140,25 +139,25 @@
           ＋ テキスト
         </button>
 
-        <label class="file">
+        <label class="file" id="imageFilesLabel">
           ＋ 画像
 
           <input
             id="imageFiles"
             type="file"
-            accept="image/png,image/jpeg,image/webp"
+            accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
             multiple
             hidden
           >
         </label>
 
-        <label class="file">
+        <label class="file" id="attachmentsLabel">
           ＋ ファイル
 
           <input
             id="attachments"
             type="file"
-            accept=".pdf,.zip,.txt,.html,.css,.js,application/pdf,application/zip,text/plain"
+            accept=".pdf,.zip,.txt,.html,.css,.js,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,application/pdf,application/zip,text/plain,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/png"
             multiple
             hidden
           >
