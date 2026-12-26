@@ -1,4 +1,7 @@
-import { supabase } from "./supabase-client.js";
+import { supabase } from "./supabase-client.js?v=20261226a";
+
+const ASSET_VERSION = "20261226a";
+const THEME_KEY = "tinywand_transfer_theme";
 
 const workspace =
   document.querySelector(".workspace");
@@ -15,6 +18,53 @@ const currentUser =
 const logoutButton =
   document.getElementById("logoutButton");
 
+const themeToggle =
+  document.getElementById("themeToggle");
+
+// ======================================
+// テーマ切り替え（ライト / ダーク）
+// ======================================
+
+function applyTheme(theme) {
+  const isDark = theme === "dark";
+
+  if (isDark) {
+    document.documentElement.dataset.theme = "dark";
+  } else {
+    delete document.documentElement.dataset.theme;
+  }
+
+  if (themeToggle) {
+    themeToggle.textContent = isDark ? "☀ ライト" : "🌙 ダーク";
+    themeToggle.setAttribute(
+      "aria-label",
+      isDark ? "ライトモードに切り替え" : "ダークモードに切り替え"
+    );
+  }
+}
+
+function setupThemeToggle() {
+  let saved = "light";
+  try {
+    saved = localStorage.getItem(THEME_KEY) || "light";
+  } catch {}
+
+  applyTheme(saved);
+
+  themeToggle?.addEventListener("click", () => {
+    const next =
+      document.documentElement.dataset.theme === "dark"
+        ? "light"
+        : "dark";
+
+    applyTheme(next);
+
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {}
+  });
+}
+
 // ======================================
 // 画面メッセージ
 // ======================================
@@ -27,8 +77,7 @@ function showStatus(message, isError = false) {
   }
 
   systemStatus.textContent = message;
-  systemStatus.style.color =
-    isError ? "#b91c1c" : "#475569";
+  systemStatus.style.color = isError ? "" : "var(--text-muted)";
 }
 
 // ======================================
@@ -70,6 +119,8 @@ async function logout() {
 // ======================================
 
 async function initialize() {
+
+  setupThemeToggle();
 
   try {
 
@@ -129,7 +180,7 @@ async function initialize() {
     const script =
       document.createElement("script");
 
-    script.src = "./js/app.js";
+    script.src = `./js/app.js?v=${ASSET_VERSION}`;
 
     script.onload = () => {
 
