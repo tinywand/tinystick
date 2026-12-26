@@ -15,19 +15,30 @@
     getSignedUrls,
     downloadStorageFile,
     deleteBlock,
-    deletePage
-  } = await import("./transfer-api.js");
+    deletePage,
+    updateBlockSortOrders
+  } = await import("./transfer-api.js?v=20261226a");
 
   const $ = (s) => document.querySelector(s);
 
-  const ALLOWED_IMAGE_EXT = /\.(png|jpe?g|webp)$/i;
+  const PREVIEWABLE_IMAGE_EXT = /\.(png|jpe?g|webp|gif)$/i;
+  const PREVIEWABLE_IMAGE_MIME = new Set([
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "image/gif"
+  ]);
+  const ALLOWED_IMAGE_EXT = /\.(png|jpe?g|webp|gif|heic|heif)$/i;
   const ALLOWED_IMAGE_MIME = new Set([
     "image/png",
     "image/jpeg",
-    "image/webp"
+    "image/webp",
+    "image/gif",
+    "image/heic",
+    "image/heif"
   ]);
   const ALLOWED_FILE_EXT =
-    /\.(pdf|zip|txt|html|css|js|docx?|xlsx?|pptx?|png)$/i;
+    /\.(pdf|zip|txt|html|css|js|docx?|xlsx?|pptx?|png|jpe?g|webp|gif|heic|heif)$/i;
 
   let pages = [];
   let active = null;
@@ -35,6 +46,7 @@
   let usedBytes = 0;
   let signedUrlMap = new Map();
   let busy = false;
+  let dragDepth = 0;
 
   const pendingSaves = new Map();
 
@@ -50,11 +62,21 @@
     if (!el) return;
 
     el.textContent = message;
-    el.style.color = error ? "#b91c1c" : "";
+    el.style.color = error ? "#dc2626" : "";
   }
 
   function currentPage() {
     return pages.find(p => p.id === active);
+  }
+
+  function getTextBlocks() {
+    return blocks.filter(b => b.block_type === "text");
+  }
+
+  function getMediaBlocks() {
+    return blocks
+      .filter(b => b.block_type !== "text")
+      .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0));
   }
 
   function formatBytes(bytes = 0) {
@@ -92,16 +114,44 @@
     updateUsageDisplay();
   }
 
+  function setUploadProgress(visible, text = "", countText = "", percent = 0) {
+    const box = $("#uploadProgress");
+
+    if (!box) return;
+
+    box.hidden = !visible;
+
+    if (!visible) return;
+
+    const textEl = $("#uploadProgressText");
+    const countEl = $("#uploadProgressCount");
+    const fillEl = $("#uploadProgressFill");
+
+    if (textEl) textEl.textContent = text;
+    if (countEl) countEl.textContent = countText;
+    if (fillEl) {
+      const clamped = Math.max(8, Math.min(100, percent));
+      fillEl.style.width = `${clamped}%`;
+    }
+  }
+
   function updateActionStates() {
     const p = currentPage();
     const canEdit = !busy && Boolean(p);
 
-    $("#addPage").disabled = busy || pages.length >= MAX_PAGES;
-    $("#clonePage").disabled = busy || !p || pages.length >= MAX_PAGES;
-    $("#deletePage").disabled = !canEdit;
-    $("#addText").disabled = !canEdit;
-    $("#allCopy").disabled = !p;
-    $("#title").disabled = !p;
+    const syncBtn = $("#syncButton");
+    const addPageBtn = $("#addPage");
+    const clonePageBtn = $("#clonePage");
+    const deletePageBtn = $("#deletePage");
+    const allCopyBtn = $("#allCopy");
+    const titleInput = $("#title");
+
+    if (syncBtn) syncBtn.disabled = busy;
+    if (addPageBtn) addPageBtn.disabled = busy || pages.length >= MAX_PAGES;
+    if (clonePageBtn) clonePageBtn.disabled = busy || !p || pages.length >= MAX_PAGES;
+    if (deletePageBtn) deletePageBtn.disabled = !canEdit;
+    if (allCopyBtn) allCopyBtn.disabled = !p;
+    if (titleInput) titleInput.disabled = !p;
 
     const imageInput = $("#imageFiles");
     const fileInput = $("#attachments");
@@ -149,10 +199,11 @@
     );
   }
 
-  function nextSortOrder() {
-    if (!blocks.length) return 0;
+  function nextMediaSortOrder() {
+    const media = getMediaBlocks();
+    if (!media.length) return 1;
 
-    return Math.max(...blocks.map(b => Number(b.sort_order) || 0)) + 1;
+    return Math.max(...media.map(b => Number(b.sort_order) || 0), 0) + 1;
   }
 
   async function flushSaves() {
@@ -201,7 +252,7 @@
 
     ta.style.height = "auto";
     ta.style.height =
-      Math.max(110, ta.scrollHeight + 3) + "px";
+      Math.max(120, ta.scrollHeight + 3) + "px";
   }
 
   async function triggerDownload(block) {
@@ -227,17 +278,22 @@
     }
   }
 
-  async function loadPages() {
+  async function loadPages(preferredPageId = null) {
     say("クラウドからページを読み込んでいます...");
 
     pages = await getPages();
 
     if (!pages.length) {
       const created = await createPage("無題のページ");
+      await createTextBlock(created.id, "", 0);
       pages = [created];
     }
 
-    active = pages[0].id;
+    if (preferredPageId && pages.some(p => p.id === preferredPageId)) {
+      active = preferredPageId;
+    } else {
+      active = pages[0].id;
+    }
 
     await Promise.all([
       loadBlocks(),
@@ -251,6 +307,12 @@
     const p = currentPage();
 
     blocks = p ? await getBlocks(p.id) : [];
+
+    // 案1：ページを開いた時点で必ずテキスト欄が1つある状態にする
+    if (p && !blocks.some(b => b.block_type === "text")) {
+      const defaultText = await createTextBlock(p.id, "", 0);
+      blocks.unshift(defaultText);
+    }
 
     const imagePaths = blocks
       .filter(b => b.block_type === "image" && b.storage_path)
@@ -280,6 +342,68 @@
 
     } catch (error) {
       reportError("ページ切り替え", error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function syncFromCloud() {
+    if (busy) return;
+
+    try {
+      setBusy(true);
+      say("最新データを取得しています...");
+
+      await flushSaves();
+      await loadPages(active);
+
+      say("最新データを取得しました。");
+    } catch (error) {
+      reportError("最新取得", error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function moveMediaBlock(blockId, delta) {
+    if (busy) return;
+
+    const media = getMediaBlocks();
+    const index = media.findIndex(b => b.id === blockId);
+    const targetIndex = index + delta;
+
+    if (index < 0 || targetIndex < 0 || targetIndex >= media.length) {
+      return;
+    }
+
+    const reordered = [...media];
+    [reordered[index], reordered[targetIndex]] = [
+      reordered[targetIndex],
+      reordered[index]
+    ];
+
+    const updates = reordered.map((item, idx) => ({
+      id: item.id,
+      sort_order: idx + 1
+    }));
+
+    try {
+      setBusy(true);
+      say("並び順を保存しています...");
+
+      await updateBlockSortOrders(updates);
+
+      const orderMap = new Map(updates.map(u => [u.id, u.sort_order]));
+      blocks.forEach(b => {
+        if (orderMap.has(b.id)) {
+          b.sort_order = orderMap.get(b.id);
+        }
+      });
+
+      render();
+      say("並び順を更新しました。");
+    } catch (error) {
+      reportError("並び替え", error);
     } finally {
       setBusy(false);
     }
@@ -321,13 +445,18 @@
     return del;
   }
 
-  function renderTextBlock(block, index, box, head, actions) {
+  function renderTextBlock(block, index, totalTextBlocks, box, head, actions) {
+    box.classList.add("block-text");
+
     const label = document.createElement("b");
-    label.textContent = "テキスト";
+    label.textContent = totalTextBlocks > 1
+      ? `テキスト ${index + 1}`
+      : "テキスト";
 
     const ta = document.createElement("textarea");
     ta.value = block.content || "";
     ta.spellcheck = false;
+    ta.placeholder = "ここにテキストを入力・貼り付け（画像はそのまま Ctrl+V またはドラッグ＆ドロップで追加できます）";
     ta.setAttribute(
       "aria-label",
       "テキスト欄 " + (index + 1)
@@ -459,14 +588,33 @@
       }
     });
 
-    actions.append(
-      createDeleteButton(
-        "このテキスト欄を削除しますか？",
-        "テキスト欄を削除しました。",
-        block,
-        () => clearTimeout(timer)
-      )
-    );
+    if (totalTextBlocks > 1) {
+      actions.append(
+        createDeleteButton(
+          "このテキスト欄を削除しますか？",
+          "テキスト欄を削除しました。",
+          block,
+          () => clearTimeout(timer)
+        )
+      );
+    } else {
+      const clearBtn = document.createElement("button");
+      clearBtn.type = "button";
+      clearBtn.textContent = "クリア";
+      clearBtn.title = "テキストを空にする";
+      clearBtn.addEventListener("click", () => {
+        if (!ta.value) return;
+        if (!confirm("テキスト欄の内容をクリアしますか？")) return;
+
+        clearTimeout(timer);
+        timer = null;
+        ta.value = "";
+        block.content = "";
+        fit(ta);
+        saveText();
+      });
+      actions.append(clearBtn);
+    }
 
     head.append(label, actions);
     box.append(head, ta);
@@ -474,7 +622,29 @@
     requestAnimationFrame(() => fit(ta));
   }
 
-  function renderImageBlock(block, box, head, actions) {
+  function appendReorderButtons(actions, block, mediaIndex, mediaTotal) {
+    const up = document.createElement("button");
+    up.type = "button";
+    up.textContent = "↑";
+    up.title = "上へ移動";
+    up.setAttribute("aria-label", "上へ移動");
+    up.disabled = busy || mediaIndex === 0;
+    up.addEventListener("click", () => moveMediaBlock(block.id, -1));
+
+    const down = document.createElement("button");
+    down.type = "button";
+    down.textContent = "↓";
+    down.title = "下へ移動";
+    down.setAttribute("aria-label", "下へ移動");
+    down.disabled = busy || mediaIndex >= mediaTotal - 1;
+    down.addEventListener("click", () => moveMediaBlock(block.id, 1));
+
+    actions.append(up, down);
+  }
+
+  function renderImageBlock(block, mediaIndex, mediaTotal, box, head, actions) {
+    box.classList.add("block-image");
+
     const label = document.createElement("b");
     label.textContent = "画像";
 
@@ -497,6 +667,8 @@
     dlBtn.textContent = "ダウンロード";
     dlBtn.addEventListener("click", () => triggerDownload(block));
     actions.append(dlBtn);
+
+    appendReorderButtons(actions, block, mediaIndex, mediaTotal);
 
     actions.append(
       createDeleteButton(
@@ -538,9 +710,13 @@
     box.append(head, card);
   }
 
-  function renderFileBlock(block, box, head, actions) {
+  function renderFileBlock(block, mediaIndex, mediaTotal, box, head, actions) {
+    box.classList.add("block-file");
+
     const label = document.createElement("b");
     label.textContent = "ファイル";
+
+    appendReorderButtons(actions, block, mediaIndex, mediaTotal);
 
     actions.append(
       createDeleteButton(
@@ -570,6 +746,26 @@
     box.append(head, item);
   }
 
+  function renderPageTabs() {
+    const nav = $("#pages");
+    nav.replaceChildren();
+
+    pages.forEach((item, index) => {
+      const title = item.title || "無題のページ";
+      const b = document.createElement("button");
+
+      b.type = "button";
+      b.textContent = `${index + 1}. ${title}`;
+      b.title = `${index + 1}. ${title}`;
+      b.className = item.id === active ? "active" : "";
+      b.setAttribute("aria-label", `ページ${index + 1}: ${title}`);
+
+      b.addEventListener("click", () => switchPage(item.id));
+
+      nav.append(b);
+    });
+  }
+
   function render() {
     document.body.classList.remove("expanding");
 
@@ -581,29 +777,30 @@
 
     updateUsageDisplay();
     updateActionStates();
-
-    const nav = $("#pages");
-    nav.replaceChildren();
-
-    pages.forEach((item, index) => {
-      const b = document.createElement("button");
-
-      b.type = "button";
-      b.textContent = index + 1;
-      b.className = item.id === active ? "active" : "";
-      b.setAttribute("aria-label", "ページ" + (index + 1));
-
-      b.addEventListener("click", () => switchPage(item.id));
-
-      nav.append(b);
-    });
+    renderPageTabs();
 
     const host = $("#blocks");
     host.replaceChildren();
 
     if (!p) return;
 
-    blocks.forEach((block, index) => {
+    const textBlocks = getTextBlocks();
+    const mediaBlocks = getMediaBlocks();
+
+    textBlocks.forEach((block, index) => {
+      const box = document.createElement("article");
+      box.className = "block";
+
+      const head = document.createElement("div");
+      head.className = "blockhead";
+
+      const actions = document.createElement("div");
+
+      renderTextBlock(block, index, textBlocks.length, box, head, actions);
+      host.append(box);
+    });
+
+    mediaBlocks.forEach((block, mediaIndex) => {
       const box = document.createElement("article");
       box.className = "block";
 
@@ -613,11 +810,9 @@
       const actions = document.createElement("div");
 
       if (block.block_type === "image") {
-        renderImageBlock(block, box, head, actions);
-      } else if (block.block_type === "file") {
-        renderFileBlock(block, box, head, actions);
+        renderImageBlock(block, mediaIndex, mediaBlocks.length, box, head, actions);
       } else {
-        renderTextBlock(block, index, box, head, actions);
+        renderFileBlock(block, mediaIndex, mediaBlocks.length, box, head, actions);
       }
 
       host.append(box);
@@ -632,7 +827,50 @@
   }
 
   function isAllowedAttachment(file) {
-    return ALLOWED_FILE_EXT.test(file.name);
+    return (
+      ALLOWED_FILE_EXT.test(file.name) ||
+      ALLOWED_IMAGE_MIME.has(file.type)
+    );
+  }
+
+  function isPreviewableImage(file) {
+    if (/\.(heic|heif)$/i.test(file.name)) return false;
+
+    return (
+      PREVIEWABLE_IMAGE_EXT.test(file.name) ||
+      PREVIEWABLE_IMAGE_MIME.has(file.type)
+    );
+  }
+
+  function normalizePastedFile(file) {
+    if (file.name && file.name !== "image.png" && file.name !== "blob") {
+      return file;
+    }
+
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const stamp =
+      now.getFullYear() +
+      pad(now.getMonth() + 1) +
+      pad(now.getDate()) +
+      "-" +
+      pad(now.getHours()) +
+      pad(now.getMinutes()) +
+      pad(now.getSeconds());
+
+    const extMap = {
+      "image/png": "png",
+      "image/jpeg": "jpg",
+      "image/webp": "webp",
+      "image/gif": "gif",
+      "image/heic": "heic",
+      "image/heif": "heif"
+    };
+
+    const ext = extMap[file.type] || "png";
+    return new File([file], `screenshot-${stamp}.${ext}`, {
+      type: file.type || "image/png"
+    });
   }
 
   async function handleFileUpload(files, mode) {
@@ -653,14 +891,14 @@
 
         if (mode === "image" && !isAllowedImage(file)) {
           errors.push(
-            `${file.name}: 画像は PNG・JPEG・WebP に対応しています`
+            `${file.name}: 画像は PNG・JPEG・WebP・GIF・HEIC に対応しています`
           );
           continue;
         }
 
-        if (mode === "file" && !isAllowedAttachment(file)) {
+        if ((mode === "file" || mode === "any") && !isAllowedAttachment(file)) {
           errors.push(
-            `${file.name}: 対応していないファイル形式です（PDF・ZIP・TXT・HTML・CSS・JS・Word・Excel・PowerPoint・PNG）`
+            `${file.name}: 対応していないファイル形式です（PDF・ZIP・TXT・HTML・CSS・JS・Word・Excel・PowerPoint・画像）`
           );
           continue;
         }
@@ -673,11 +911,15 @@
           continue;
         }
 
-        const blockType =
-          mode === "image" || /\.png$/i.test(file.name)
-            ? "image"
-            : "file";
+        const blockType = isPreviewableImage(file) ? "image" : "file";
+        const progressPercent = Math.round(((i + 0.35) / files.length) * 100);
 
+        setUploadProgress(
+          true,
+          `アップロード中: ${file.name} (${formatBytes(file.size)})`,
+          `${i + 1} / ${files.length}`,
+          progressPercent
+        );
         say(
           `アップロード中... (${i + 1}/${files.length}) ${file.name}`
         );
@@ -687,7 +929,7 @@
             p.id,
             file,
             blockType,
-            nextSortOrder()
+            nextMediaSortOrder()
           );
 
           blocks.push(created);
@@ -702,6 +944,13 @@
               signedUrlMap.set(created.storage_path, url);
             }
           }
+
+          setUploadProgress(
+            true,
+            `完了: ${file.name}`,
+            `${i + 1} / ${files.length}`,
+            Math.round(((i + 1) / files.length) * 100)
+          );
         } catch (error) {
           errors.push(
             `${file.name}: ${error?.message || "アップロード失敗"}`
@@ -726,9 +975,62 @@
     } catch (error) {
       reportError("アップロード", error);
     } finally {
+      setUploadProgress(false);
       setBusy(false);
     }
   }
+
+  // ドラッグ＆ドロップ対応
+  const workspaceEl = $("#workspace");
+
+  if (workspaceEl) {
+    workspaceEl.addEventListener("dragenter", e => {
+      if (!e.dataTransfer?.types?.includes("Files")) return;
+      e.preventDefault();
+      dragDepth++;
+      workspaceEl.classList.add("drag-over");
+    });
+
+    workspaceEl.addEventListener("dragover", e => {
+      if (!e.dataTransfer?.types?.includes("Files")) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+    });
+
+    workspaceEl.addEventListener("dragleave", e => {
+      if (!e.dataTransfer?.types?.includes("Files")) return;
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) {
+        workspaceEl.classList.remove("drag-over");
+      }
+    });
+
+    workspaceEl.addEventListener("drop", async e => {
+      dragDepth = 0;
+      workspaceEl.classList.remove("drag-over");
+
+      const files = [...(e.dataTransfer?.files || [])];
+      if (!files.length) return;
+
+      e.preventDefault();
+      await handleFileUpload(files, "any");
+    });
+  }
+
+  // Ctrl+V によるスクショ・画像・ファイル貼り付け対応
+  document.addEventListener("paste", async e => {
+    const items = [...(e.clipboardData?.items || [])];
+    const files = items
+      .filter(item => item.kind === "file")
+      .map(item => item.getAsFile())
+      .filter(Boolean)
+      .map(normalizePastedFile);
+
+    if (!files.length) return;
+
+    e.preventDefault();
+    await handleFileUpload(files, "any");
+  });
 
   $("#imageFiles").addEventListener("change", async e => {
     const files = [...(e.target.files || [])];
@@ -742,6 +1044,8 @@
     await handleFileUpload(files, "file");
   });
 
+  $("#syncButton").addEventListener("click", syncFromCloud);
+
   $("#addPage").addEventListener("click", async () => {
     if (busy || pages.length >= MAX_PAGES) return;
 
@@ -750,14 +1054,17 @@
       await flushSaves();
 
       const p = await createPage("無題のページ");
+      const textBlock = await createTextBlock(p.id, "", 0);
 
       pages.push(p);
       active = p.id;
-      blocks = [];
+      blocks = [textBlock];
       signedUrlMap = new Map();
 
       render();
       say("ページを作成しました。");
+
+      document.querySelector("#blocks textarea")?.focus();
 
     } catch (error) {
       reportError("ページ作成", error);
@@ -785,16 +1092,19 @@
 
       const newBlocks = [];
 
-      for (let i = 0; i < textBlocks.length; i++) {
-        const b = textBlocks[i];
-
-        const copied = await createTextBlock(
-          created.id,
-          b.content || "",
-          i
-        );
-
-        newBlocks.push(copied);
+      if (textBlocks.length) {
+        for (let i = 0; i < textBlocks.length; i++) {
+          const b = textBlocks[i];
+          const copied = await createTextBlock(
+            created.id,
+            b.content || "",
+            i
+          );
+          newBlocks.push(copied);
+        }
+      } else {
+        const emptyText = await createTextBlock(created.id, "", 0);
+        newBlocks.push(emptyText);
       }
 
       pages.push(created);
@@ -856,39 +1166,6 @@
     }
   });
 
-  $("#addText").addEventListener("click", async () => {
-    const p = currentPage();
-
-    if (!p || busy) return;
-
-    try {
-      setBusy(true);
-
-      const created = await createTextBlock(
-        p.id,
-        "",
-        nextSortOrder()
-      );
-
-      blocks.push(created);
-
-      render();
-
-      const textareas = [
-        ...document.querySelectorAll("#blocks textarea")
-      ];
-
-      textareas.at(-1)?.focus();
-
-      say("テキスト欄を追加しました。");
-
-    } catch (error) {
-      reportError("テキスト追加", error);
-    } finally {
-      setBusy(false);
-    }
-  });
-
   $("#title").addEventListener("change", async e => {
     const p = currentPage();
 
@@ -900,6 +1177,8 @@
       await renamePage(p.id, title);
 
       p.title = title;
+      e.target.value = title;
+      renderPageTabs();
 
       say("ページ名を保存しました。");
 
@@ -917,10 +1196,10 @@
 
       await navigator.clipboard.writeText(text);
 
-      say("ページ内のテキストを一括コピーしました。");
+      say("ページのテキストをコピーしました。");
 
     } catch (error) {
-      reportError("一括コピー", error);
+      reportError("コピー", error);
     }
   });
 
