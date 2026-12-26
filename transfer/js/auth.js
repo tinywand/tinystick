@@ -1,7 +1,7 @@
 //import { createClient } from
   //"https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 
-import { supabase } from "./supabase-client.js";
+import { supabase } from "./supabase-client.js?v=20261226a";
 
 // ======================================
 // Supabase接続設定

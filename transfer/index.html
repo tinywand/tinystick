@@ -8,46 +8,15 @@
 
   <title>Tinywand Transfer</title>
 
-  <link rel="stylesheet" href="css/style.css">
+  <script>
+    try {
+      if (localStorage.getItem("tinywand_transfer_theme") === "dark") {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch {}
+  </script>
 
-  <style>
-    /* ログインユーザー表示 */
-    #userPanel {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 12px;
-      padding: 10px 0;
-      font-size: 13px;
-    }
-
-    #userPanel[hidden] {
-      display: none !important;
-    }
-
-    #logoutButton {
-      padding: 7px 12px;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      background: white;
-      cursor: pointer;
-    }
-
-    #logoutButton:disabled {
-      opacity: 0.6;
-      cursor: wait;
-    }
-
-    #systemStatus {
-      padding: 12px;
-      color: #b91c1c;
-      font-weight: bold;
-    }
-
-    #systemStatus:empty {
-      display: none;
-    }
-  </style>
+  <link rel="stylesheet" href="css/style.css?v=20261226a">
 </head>
 
 <body>
@@ -55,8 +24,20 @@
   <main class="app">
 
     <header>
-      <h1>Tinywand Transfer</h1>
-      <span>端末間データ転送ドック</span>
+      <div class="header-title">
+        <h1>Tinywand Transfer</h1>
+        <span>端末間データ転送ドック</span>
+      </div>
+
+      <button
+        id="themeToggle"
+        class="theme-toggle"
+        type="button"
+        aria-label="ダークモード切り替え"
+        title="ダークモード切り替え"
+      >
+        🌙 ダーク
+      </button>
     </header>
 
     <div class="notice">
@@ -90,7 +71,7 @@
     </div>
 
     <!-- 編集画面 -->
-    <section class="workspace" hidden>
+    <section class="workspace" id="workspace" hidden>
 
       <div class="meta">
 
@@ -111,19 +92,23 @@
 
       <div class="page-actions">
 
-        <button id="allCopy">
-          ページ内テキストを一括コピー
+        <button id="syncButton" type="button">
+          ↻ 最新を取得
         </button>
 
-        <button id="addPage">
+        <button id="allCopy" type="button">
+          テキストをコピー
+        </button>
+
+        <button id="addPage" type="button">
           ＋ ページ追加
         </button>
 
-        <button id="clonePage">
+        <button id="clonePage" type="button">
           コピーして追加
         </button>
 
-        <button id="deletePage" class="danger">
+        <button id="deletePage" type="button" class="danger">
           ページ削除
         </button>
 
@@ -131,13 +116,9 @@
 
       <div class="editor" id="blocks"></div>
 
-      <div class="add-actions">
+      <div class="add-actions" id="dropZone">
 
-        <span>コンテンツ追加</span>
-
-        <button id="addText">
-          ＋ テキスト
-        </button>
+        <span>画像・ファイル追加</span>
 
         <label class="file" id="imageFilesLabel">
           ＋ 画像
@@ -145,7 +126,7 @@
           <input
             id="imageFiles"
             type="file"
-            accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+            accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,.png,.jpg,.jpeg,.webp,.gif,.heic,.heif"
             multiple
             hidden
           >
@@ -157,12 +138,26 @@
           <input
             id="attachments"
             type="file"
-            accept=".pdf,.zip,.txt,.html,.css,.js,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,application/pdf,application/zip,text/plain,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/png"
+            accept=".pdf,.zip,.txt,.html,.css,.js,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.gif,.heic,.heif,application/pdf,application/zip,text/plain,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif"
             multiple
             hidden
           >
         </label>
 
+        <small class="drop-hint">
+          ドラッグ＆ドロップ / Ctrl+V（画像貼付）対応
+        </small>
+
+      </div>
+
+      <div id="uploadProgress" class="upload-progress" hidden>
+        <div class="progress-head">
+          <span id="uploadProgressText">アップロード中...</span>
+          <span id="uploadProgressCount"></span>
+        </div>
+        <div class="progress-track">
+          <div id="uploadProgressFill" class="progress-fill"></div>
+        </div>
       </div>
 
       <nav
@@ -182,7 +177,7 @@
 
   <script
     type="module"
-    src="js/bootstrap.js"
+    src="js/bootstrap.js?v=20261226a"
   ></script>
 
 </body>

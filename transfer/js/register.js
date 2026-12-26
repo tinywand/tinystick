@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js";
+import { supabase } from "./supabase-client.js?v=20261226a";
 
 // HTML要素
 const form =

@@ -1,4 +1,4 @@
-import { supabase } from "./supabase-client.js";
+import { supabase } from "./supabase-client.js?v=20261226a";
 
 export const STORAGE_BUCKET = "transfer-files";
 export const MAX_STORAGE_BYTES = 30 * 1024 * 1024; // 30MB
@@ -403,6 +403,28 @@ export async function deletePage(pageId) {
       "削除対象が見つからないか、削除権限がありません"
     );
   }
+
+  return true;
+}
+
+// ======================================
+// ブロック並び順の一括更新
+// ======================================
+
+export async function updateBlockSortOrders(updates) {
+
+  if (!updates?.length) return true;
+
+  await Promise.all(
+    updates.map(async ({ id, sort_order }) => {
+      const { error } = await supabase
+        .from("transfer_blocks")
+        .update({ sort_order })
+        .eq("id", id);
+
+      checkError(error, "並び順の保存");
+    })
+  );
 
   return true;
 }
