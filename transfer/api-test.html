@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Transfer API Test</title>
+</head>
+<body>
+
+  <h1>Supabase接続テスト</h1>
+
+  <button id="testButton">
+    ページ一覧を取得
+  </button>
+
+  <pre id="result" aria-live="polite"></pre>
+
+  <script type="module">
+    import { getPages } from "./js/transfer-api.js";
+
+    const button = document.getElementById("testButton");
+    const result = document.getElementById("result");
+
+    button.addEventListener("click", async () => {
+
+      button.disabled = true;
+      result.textContent = "取得中...";
+
+      try {
+
+        const pages = await getPages();
+
+        result.textContent =
+          "取得成功\n" +
+          JSON.stringify(pages, null, 2);
+
+      } catch (error) {
+
+        result.textContent =
+          "取得失敗\n" + error.message;
+
+        console.error(error);
+
+      } finally {
+
+        button.disabled = false;
+
+      }
+
+    });
+  </script>
+
+</body>
+</html>
