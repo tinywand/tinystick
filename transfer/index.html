@@ -1,10 +1,190 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Tinywand Transfer</title><link rel="stylesheet" href="css/style.css"></head><body><main class="app"><header><h1>Tinywand Transfer</h1><span>端末間データ転送ドック</span></header><div class="notice"><b>各ページの有効期限は作成から7日間です。</b> 長期保存には使用しないでください。<span>Ver.4試作：この端末のブラウザー内保存のみ。ID認証・端末間同期・サーバーでの自動削除・30MB容量制限は未実装です。</span></div><p
-  id="systemStatus"
-  role="status"
-  aria-live="polite"
-  style="
-    padding:12px;
-    color:#b91c1c;
-    font-weight:bold;
-  "
-></p><section class="workspace" hidden><div class="meta"><label>ページ名 <input id="title" maxlength="60" aria-label="ページ名"></label><span id="expiry"></span><span id="count"></span></div><div class="page-actions"><button id="allCopy">ページ内テキストを一括コピー</button><button id="addPage">＋ ページ追加</button><button id="clonePage">コピーして追加</button><button id="deletePage" class="danger">ページ削除</button></div><div class="editor" id="blocks"></div><div class="add-actions"><span>コンテンツ追加</span><button id="addText">＋ テキスト</button><label class="file">＋ 画像<input id="imageFiles" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label><label class="file">＋ ファイル<input id="attachments" type="file" accept=".pdf,.zip,.txt,.html,.css,.js,application/pdf,application/zip,text/plain" multiple hidden></label></div><nav id="pages" aria-label="ページ切り替え"></nav><p id="status" role="status" aria-live="polite"></p></section></main><script type="module" src="js/bootstrap.js"></script></body></html>
+<!doctype html>
+<html lang="ja">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+
+  <title>Tinywand Transfer</title>
+
+  <link rel="stylesheet" href="css/style.css">
+
+  <style>
+    /* ログインユーザー表示 */
+    #userPanel {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
+      padding: 10px 0;
+      font-size: 13px;
+    }
+
+    #userPanel[hidden] {
+      display: none !important;
+    }
+
+    #logoutButton {
+      padding: 7px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: white;
+      cursor: pointer;
+    }
+
+    #logoutButton:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    #systemStatus {
+      padding: 12px;
+      color: #b91c1c;
+      font-weight: bold;
+    }
+
+    #systemStatus:empty {
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+
+  <main class="app">
+
+    <header>
+      <h1>Tinywand Transfer</h1>
+      <span>端末間データ転送ドック</span>
+    </header>
+
+    <div class="notice">
+      <b>各ページの有効期限は作成から7日間です。</b>
+      長期保存には使用しないでください。
+
+      <span>
+        Ver.4試作：この端末のブラウザー内保存のみ。
+        ID認証・端末間同期・サーバーでの自動削除・
+        30MB容量制限は未実装です。
+      </span>
+    </div>
+
+    <!-- 認証・読み込みエラー表示 -->
+    <p
+      id="systemStatus"
+      role="status"
+      aria-live="polite"
+    ></p>
+
+    <!-- ログインユーザー表示 -->
+    <div id="userPanel" hidden>
+
+      <span id="currentUser"></span>
+
+      <button
+        id="logoutButton"
+        type="button"
+      >
+        ログアウト
+      </button>
+
+    </div>
+
+    <!-- 編集画面 -->
+    <section class="workspace" hidden>
+
+      <div class="meta">
+
+        <label>
+          ページ名
+          <input
+            id="title"
+            maxlength="60"
+            aria-label="ページ名"
+          >
+        </label>
+
+        <span id="expiry"></span>
+        <span id="count"></span>
+
+      </div>
+
+      <div class="page-actions">
+
+        <button id="allCopy">
+          ページ内テキストを一括コピー
+        </button>
+
+        <button id="addPage">
+          ＋ ページ追加
+        </button>
+
+        <button id="clonePage">
+          コピーして追加
+        </button>
+
+        <button id="deletePage" class="danger">
+          ページ削除
+        </button>
+
+      </div>
+
+      <div class="editor" id="blocks"></div>
+
+      <div class="add-actions">
+
+        <span>コンテンツ追加</span>
+
+        <button id="addText">
+          ＋ テキスト
+        </button>
+
+        <label class="file">
+          ＋ 画像
+
+          <input
+            id="imageFiles"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            multiple
+            hidden
+          >
+        </label>
+
+        <label class="file">
+          ＋ ファイル
+
+          <input
+            id="attachments"
+            type="file"
+            accept=".pdf,.zip,.txt,.html,.css,.js,application/pdf,application/zip,text/plain"
+            multiple
+            hidden
+          >
+        </label>
+
+      </div>
+
+      <nav
+        id="pages"
+        aria-label="ページ切り替え"
+      ></nav>
+
+      <p
+        id="status"
+        role="status"
+        aria-live="polite"
+      ></p>
+
+    </section>
+
+  </main>
+
+  <script
+    type="module"
+    src="js/bootstrap.js"
+  ></script>
+
+</body>
+</html>
