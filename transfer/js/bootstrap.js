@@ -75,10 +75,31 @@ async function initialize() {
 
     showStatus("ログイン状態を確認しています...");
 
+    const { data: sessionData, error: sessionError } =
+      await supabase.auth.getSession();
+
+    if (sessionError) {
+      throw sessionError;
+    }
+
+    if (!sessionData.session) {
+      window.location.replace("./login.html");
+      return;
+    }
+
     const { data, error } =
       await supabase.auth.getUser();
 
     if (error) {
+      if (
+        error.name === "AuthSessionMissingError" ||
+        error.status === 401 ||
+        error.status === 403
+      ) {
+        window.location.replace("./login.html");
+        return;
+      }
+
       throw error;
     }
 
