@@ -2,23 +2,38 @@
   "use strict";
 
   const {
+    MAX_STORAGE_BYTES,
+    MAX_PAGES,
+    getStorageUsage,
     getPages,
     createPage,
     renamePage,
     getBlocks,
     createTextBlock,
     updateTextBlock,
-    deleteTextBlock,
+    uploadFileBlock,
+    getSignedUrls,
+    downloadStorageFile,
+    deleteBlock,
     deletePage
   } = await import("./transfer-api.js");
 
   const $ = (s) => document.querySelector(s);
 
-  const MAX = 5;
+  const ALLOWED_IMAGE_EXT = /\.(png|jpe?g|webp)$/i;
+  const ALLOWED_IMAGE_MIME = new Set([
+    "image/png",
+    "image/jpeg",
+    "image/webp"
+  ]);
+  const ALLOWED_FILE_EXT =
+    /\.(pdf|zip|txt|html|css|js|docx?|xlsx?|pptx?|png)$/i;
 
   let pages = [];
   let active = null;
   let blocks = [];
+  let usedBytes = 0;
+  let signedUrlMap = new Map();
   let busy = false;
 
   const pendingSaves = new Map();
@@ -42,18 +57,65 @@
     return pages.find(p => p.id === active);
   }
 
+  function formatBytes(bytes = 0) {
+    const value = Number(bytes) || 0;
+
+    if (value < 1024) {
+      return value + " B";
+    }
+
+    if (value < 1024 * 1024) {
+      return (value / 1024).toFixed(1) + " KB";
+    }
+
+    return (value / (1024 * 1024)).toFixed(2) + " MB";
+  }
+
+  function updateUsageDisplay() {
+    const el = $("#storageUsage");
+
+    if (!el) return;
+
+    const usedMb = (usedBytes / (1024 * 1024)).toFixed(2);
+    const maxMb = (MAX_STORAGE_BYTES / (1024 * 1024)).toFixed(0);
+
+    el.textContent = `容量: ${usedMb} MB / ${maxMb} MB`;
+    el.classList.toggle("at-limit", usedBytes >= MAX_STORAGE_BYTES);
+    el.classList.toggle(
+      "near-limit",
+      usedBytes >= MAX_STORAGE_BYTES * 0.8 && usedBytes < MAX_STORAGE_BYTES
+    );
+  }
+
+  async function refreshUsage() {
+    usedBytes = await getStorageUsage();
+    updateUsageDisplay();
+  }
+
+  function updateActionStates() {
+    const p = currentPage();
+    const canEdit = !busy && Boolean(p);
+
+    $("#addPage").disabled = busy || pages.length >= MAX_PAGES;
+    $("#clonePage").disabled = busy || !p || pages.length >= MAX_PAGES;
+    $("#deletePage").disabled = !canEdit;
+    $("#addText").disabled = !canEdit;
+    $("#allCopy").disabled = !p;
+    $("#title").disabled = !p;
+
+    const imageInput = $("#imageFiles");
+    const fileInput = $("#attachments");
+
+    if (imageInput) imageInput.disabled = !canEdit;
+    if (fileInput) fileInput.disabled = !canEdit;
+
+    $("#imageFilesLabel")?.classList.toggle("disabled", !canEdit);
+    $("#attachmentsLabel")?.classList.toggle("disabled", !canEdit);
+  }
+
   function setBusy(value) {
     busy = value;
-
-    [
-      "addPage",
-      "clonePage",
-      "deletePage",
-      "addText"
-    ].forEach(id => {
-      const el = $("#" + id);
-      if (el) el.disabled = value;
-    });
+    updateActionStates();
   }
 
   function reportError(operation, error) {
@@ -85,6 +147,12 @@
       expiry.toLocaleString("ja-JP") +
       "まで）"
     );
+  }
+
+  function nextSortOrder() {
+    if (!blocks.length) return 0;
+
+    return Math.max(...blocks.map(b => Number(b.sort_order) || 0)) + 1;
   }
 
   async function flushSaves() {
@@ -136,6 +204,29 @@
       Math.max(110, ta.scrollHeight + 3) + "px";
   }
 
+  async function triggerDownload(block) {
+    if (!block?.storage_path) return;
+
+    try {
+      say("ダウンロードしています...");
+
+      const blob = await downloadStorageFile(block.storage_path);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+
+      a.href = url;
+      a.download = block.file_name || "download";
+      document.body.append(a);
+      a.click();
+      a.remove();
+
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      say("ダウンロードを開始しました。");
+    } catch (error) {
+      reportError("ダウンロード", error);
+    }
+  }
+
   async function loadPages() {
     say("クラウドからページを読み込んでいます...");
 
@@ -148,7 +239,10 @@
 
     active = pages[0].id;
 
-    await loadBlocks();
+    await Promise.all([
+      loadBlocks(),
+      refreshUsage()
+    ]);
   }
 
   async function loadBlocks() {
@@ -157,6 +251,14 @@
     const p = currentPage();
 
     blocks = p ? await getBlocks(p.id) : [];
+
+    const imagePaths = blocks
+      .filter(b => b.block_type === "image" && b.storage_path)
+      .map(b => b.storage_path);
+
+    signedUrlMap = imagePaths.length
+      ? await getSignedUrls(imagePaths)
+      : new Map();
 
     render();
   }
@@ -183,27 +285,302 @@
     }
   }
 
+  function createDeleteButton(confirmMessage, successMessage, block, clearTimerFn) {
+    const del = document.createElement("button");
+    del.type = "button";
+    del.textContent = "×";
+    del.title = "削除";
+    del.setAttribute("aria-label", "削除");
+
+    del.addEventListener("click", async () => {
+      if (!confirm(confirmMessage)) return;
+
+      try {
+        setBusy(true);
+        if (clearTimerFn) clearTimerFn();
+
+        await flushSaves();
+        await deleteBlock(block);
+
+        blocks = blocks.filter(b => b.id !== block.id);
+        if (block.storage_path) {
+          signedUrlMap.delete(block.storage_path);
+          await refreshUsage();
+        }
+
+        render();
+        say(successMessage);
+
+      } catch (error) {
+        reportError("削除", error);
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    return del;
+  }
+
+  function renderTextBlock(block, index, box, head, actions) {
+    const label = document.createElement("b");
+    label.textContent = "テキスト";
+
+    const ta = document.createElement("textarea");
+    ta.value = block.content || "";
+    ta.spellcheck = false;
+    ta.setAttribute(
+      "aria-label",
+      "テキスト欄 " + (index + 1)
+    );
+
+    let timer = null;
+    let start = 0;
+    let end = 0;
+
+    const remember = () => {
+      start = ta.selectionStart;
+      end = ta.selectionEnd;
+    };
+
+    ["focus", "click", "keyup", "select"].forEach(evt => {
+      ta.addEventListener(evt, remember);
+    });
+
+    async function saveText() {
+      const value = ta.value;
+
+      say("保存中...");
+
+      try {
+        await queueSave(block.id, () =>
+          updateTextBlock(block.id, value)
+        );
+
+        block.content = value;
+
+        say("クラウドに保存しました。");
+
+      } catch (error) {
+        reportError("テキスト保存", error);
+      }
+    }
+
+    ta.addEventListener("input", () => {
+      block.content = ta.value;
+      remember();
+      fit(ta);
+
+      clearTimeout(timer);
+
+      timer = setTimeout(saveText, 1000);
+    });
+
+    ta.addEventListener("blur", () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+        saveText();
+      }
+    });
+
+    actions.append(
+      icon("copy", "この欄をコピー", async () => {
+        try {
+          await navigator.clipboard.writeText(ta.value);
+          say("この欄をコピーしました。");
+        } catch (error) {
+          reportError("コピー", error);
+        }
+      })
+    );
+
+    actions.append(
+      icon("paste", "カーソル位置に貼り付け", async () => {
+        try {
+          const text = await navigator.clipboard.readText();
+
+          const a = Math.min(start, ta.value.length);
+          const b = Math.min(end, ta.value.length);
+
+          ta.value =
+            ta.value.slice(0, a) +
+            text +
+            ta.value.slice(b);
+
+          ta.focus();
+          ta.setSelectionRange(
+            a + text.length,
+            a + text.length
+          );
+
+          remember();
+          fit(ta);
+
+          block.content = ta.value;
+
+          clearTimeout(timer);
+          timer = setTimeout(saveText, 1000);
+
+        } catch (error) {
+          reportError("貼り付け", error);
+        }
+      })
+    );
+
+    const full = icon("full", "全画面表示", () => {
+      const expanded = box.classList.toggle("expanded");
+
+      document.body.classList.toggle(
+        "expanding",
+        expanded
+      );
+
+      full.title = expanded
+        ? "全画面を終了"
+        : "全画面表示";
+
+      full.setAttribute("aria-label", full.title);
+
+      if (!expanded) fit(ta);
+
+      ta.focus();
+    });
+
+    actions.append(full);
+
+    ta.addEventListener("keydown", e => {
+      if (
+        e.key === "Escape" &&
+        box.classList.contains("expanded")
+      ) {
+        box.classList.remove("expanded");
+        document.body.classList.remove("expanding");
+        fit(ta);
+      }
+    });
+
+    actions.append(
+      createDeleteButton(
+        "このテキスト欄を削除しますか？",
+        "テキスト欄を削除しました。",
+        block,
+        () => clearTimeout(timer)
+      )
+    );
+
+    head.append(label, actions);
+    box.append(head, ta);
+
+    requestAnimationFrame(() => fit(ta));
+  }
+
+  function renderImageBlock(block, box, head, actions) {
+    const label = document.createElement("b");
+    label.textContent = "画像";
+
+    const signedUrl = block.storage_path
+      ? signedUrlMap.get(block.storage_path)
+      : null;
+
+    if (signedUrl) {
+      const openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.textContent = "拡大表示";
+      openBtn.addEventListener("click", () => {
+        window.open(signedUrl, "_blank", "noopener,noreferrer");
+      });
+      actions.append(openBtn);
+    }
+
+    const dlBtn = document.createElement("button");
+    dlBtn.type = "button";
+    dlBtn.textContent = "ダウンロード";
+    dlBtn.addEventListener("click", () => triggerDownload(block));
+    actions.append(dlBtn);
+
+    actions.append(
+      createDeleteButton(
+        "この画像を削除しますか？",
+        "画像を削除しました。",
+        block
+      )
+    );
+
+    head.append(label, actions);
+
+    const card = document.createElement("div");
+    card.className = "image-card";
+
+    if (signedUrl) {
+      const img = document.createElement("img");
+      img.src = signedUrl;
+      img.alt = block.file_name || "画像";
+      img.loading = "lazy";
+      card.append(img);
+    } else {
+      const fallback = document.createElement("p");
+      fallback.textContent = "画像を読み込めませんでした。";
+      card.append(fallback);
+    }
+
+    const meta = document.createElement("div");
+    meta.className = "image-meta";
+
+    const name = document.createElement("strong");
+    name.textContent = block.file_name || "画像";
+
+    const size = document.createElement("small");
+    size.textContent = formatBytes(block.file_size);
+
+    meta.append(name, size);
+    card.append(meta);
+
+    box.append(head, card);
+  }
+
+  function renderFileBlock(block, box, head, actions) {
+    const label = document.createElement("b");
+    label.textContent = "ファイル";
+
+    actions.append(
+      createDeleteButton(
+        "このファイルを削除しますか？",
+        "ファイルを削除しました。",
+        block
+      )
+    );
+
+    head.append(label, actions);
+
+    const item = document.createElement("div");
+    item.className = "fileitem";
+
+    const name = document.createElement("strong");
+    name.textContent = block.file_name || "ファイル";
+
+    const size = document.createElement("small");
+    size.textContent = formatBytes(block.file_size);
+
+    const download = document.createElement("button");
+    download.type = "button";
+    download.textContent = "ダウンロード";
+    download.addEventListener("click", () => triggerDownload(block));
+
+    item.append(name, size, download);
+    box.append(head, item);
+  }
+
   function render() {
     document.body.classList.remove("expanding");
 
     const p = currentPage();
 
-    $("#count").textContent = pages.length + "/5ページ";
-
+    $("#count").textContent = `${pages.length}/${MAX_PAGES}ページ`;
     $("#title").value = p?.title || "";
-    $("#title").disabled = !p;
-
     $("#expiry").textContent = formatExpiry(p);
 
-    $("#addPage").disabled = busy || pages.length >= MAX;
-    $("#clonePage").disabled = busy || !p || pages.length >= MAX;
-    $("#deletePage").disabled = busy || !p;
-    $("#addText").disabled = busy || !p;
-    $("#allCopy").disabled = !p;
-
-    // ファイルのクラウド保存は次のSTEPで実装
-    $("#imageFiles").disabled = true;
-    $("#attachments").disabled = true;
+    updateUsageDisplay();
+    updateActionStates();
 
     const nav = $("#pages");
     nav.replaceChildren();
@@ -233,183 +610,140 @@
       const head = document.createElement("div");
       head.className = "blockhead";
 
-      const label = document.createElement("b");
-      label.textContent = "テキスト";
-
       const actions = document.createElement("div");
 
-      const ta = document.createElement("textarea");
-      ta.value = block.content || "";
-      ta.spellcheck = false;
-      ta.setAttribute(
-        "aria-label",
-        "テキスト欄 " + (index + 1)
-      );
-
-      let timer = null;
-      let start = 0;
-      let end = 0;
-
-      const remember = () => {
-        start = ta.selectionStart;
-        end = ta.selectionEnd;
-      };
-
-      ["focus", "click", "keyup", "select"].forEach(evt => {
-        ta.addEventListener(evt, remember);
-      });
-
-      async function saveText() {
-        const value = ta.value;
-
-        say("保存中...");
-
-        try {
-          await queueSave(block.id, () =>
-            updateTextBlock(block.id, value)
-          );
-
-          block.content = value;
-
-          say("クラウドに保存しました。");
-
-        } catch (error) {
-          reportError("テキスト保存", error);
-        }
+      if (block.block_type === "image") {
+        renderImageBlock(block, box, head, actions);
+      } else if (block.block_type === "file") {
+        renderFileBlock(block, box, head, actions);
+      } else {
+        renderTextBlock(block, index, box, head, actions);
       }
 
-      ta.addEventListener("input", () => {
-        block.content = ta.value;
-        remember();
-        fit(ta);
-
-        clearTimeout(timer);
-
-        timer = setTimeout(saveText, 1000);
-      });
-
-      ta.addEventListener("blur", () => {
-        if (timer) {
-          clearTimeout(timer);
-          timer = null;
-          saveText();
-        }
-      });
-
-      actions.append(
-        icon("copy", "この欄をコピー", async () => {
-          try {
-            await navigator.clipboard.writeText(ta.value);
-            say("この欄をコピーしました。");
-          } catch (error) {
-            reportError("コピー", error);
-          }
-        })
-      );
-
-      actions.append(
-        icon("paste", "カーソル位置に貼り付け", async () => {
-          try {
-            const text = await navigator.clipboard.readText();
-
-            const a = Math.min(start, ta.value.length);
-            const b = Math.min(end, ta.value.length);
-
-            ta.value =
-              ta.value.slice(0, a) +
-              text +
-              ta.value.slice(b);
-
-            ta.focus();
-            ta.setSelectionRange(
-              a + text.length,
-              a + text.length
-            );
-
-            remember();
-            fit(ta);
-
-            block.content = ta.value;
-
-            clearTimeout(timer);
-            timer = setTimeout(saveText, 1000);
-
-          } catch (error) {
-            reportError("貼り付け", error);
-          }
-        })
-      );
-
-      const full = icon("full", "全画面表示", () => {
-        const expanded = box.classList.toggle("expanded");
-
-        document.body.classList.toggle(
-          "expanding",
-          expanded
-        );
-
-        full.title = expanded
-          ? "全画面を終了"
-          : "全画面表示";
-
-        full.setAttribute("aria-label", full.title);
-
-        if (!expanded) fit(ta);
-
-        ta.focus();
-      });
-
-      actions.append(full);
-
-      ta.addEventListener("keydown", e => {
-        if (
-          e.key === "Escape" &&
-          box.classList.contains("expanded")
-        ) {
-          box.classList.remove("expanded");
-          document.body.classList.remove("expanding");
-          fit(ta);
-        }
-      });
-
-      const del = document.createElement("button");
-      del.type = "button";
-      del.textContent = "×";
-
-      del.addEventListener("click", async () => {
-        if (!confirm("このテキスト欄を削除しますか？")) return;
-
-        try {
-          setBusy(true);
-          clearTimeout(timer);
-
-          await flushSaves();
-          await deleteTextBlock(block.id);
-
-          blocks = blocks.filter(b => b.id !== block.id);
-
-          render();
-          say("テキスト欄を削除しました。");
-
-        } catch (error) {
-          reportError("テキスト削除", error);
-        } finally {
-          setBusy(false);
-        }
-      });
-
-      actions.append(del);
-
-      head.append(label, actions);
-      box.append(head, ta);
       host.append(box);
-
-      requestAnimationFrame(() => fit(ta));
     });
   }
 
+  function isAllowedImage(file) {
+    return (
+      ALLOWED_IMAGE_EXT.test(file.name) ||
+      ALLOWED_IMAGE_MIME.has(file.type)
+    );
+  }
+
+  function isAllowedAttachment(file) {
+    return ALLOWED_FILE_EXT.test(file.name);
+  }
+
+  async function handleFileUpload(files, mode) {
+    const p = currentPage();
+
+    if (!p || busy || !files.length) return;
+
+    let uploadedCount = 0;
+    const errors = [];
+
+    try {
+      setBusy(true);
+      await flushSaves();
+      await refreshUsage();
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+
+        if (mode === "image" && !isAllowedImage(file)) {
+          errors.push(
+            `${file.name}: 画像は PNG・JPEG・WebP に対応しています`
+          );
+          continue;
+        }
+
+        if (mode === "file" && !isAllowedAttachment(file)) {
+          errors.push(
+            `${file.name}: 対応していないファイル形式です（PDF・ZIP・TXT・HTML・CSS・JS・Word・Excel・PowerPoint・PNG）`
+          );
+          continue;
+        }
+
+        if (usedBytes + file.size > MAX_STORAGE_BYTES) {
+          const remain = Math.max(0, MAX_STORAGE_BYTES - usedBytes);
+          errors.push(
+            `${file.name}: 容量上限（30MB）を超えます（残り ${formatBytes(remain)}）`
+          );
+          continue;
+        }
+
+        const blockType =
+          mode === "image" || /\.png$/i.test(file.name)
+            ? "image"
+            : "file";
+
+        say(
+          `アップロード中... (${i + 1}/${files.length}) ${file.name}`
+        );
+
+        try {
+          const created = await uploadFileBlock(
+            p.id,
+            file,
+            blockType,
+            nextSortOrder()
+          );
+
+          blocks.push(created);
+          usedBytes += Number(created.file_size) || file.size;
+          uploadedCount++;
+          updateUsageDisplay();
+
+          if (created.block_type === "image" && created.storage_path) {
+            const urls = await getSignedUrls([created.storage_path]);
+            const url = urls.get(created.storage_path);
+            if (url) {
+              signedUrlMap.set(created.storage_path, url);
+            }
+          }
+        } catch (error) {
+          errors.push(
+            `${file.name}: ${error?.message || "アップロード失敗"}`
+          );
+        }
+      }
+
+      await refreshUsage();
+      render();
+
+      if (errors.length && uploadedCount > 0) {
+        say(
+          `${uploadedCount}件アップロードしました（一部失敗: ${errors[0]}）`,
+          true
+        );
+      } else if (errors.length) {
+        say(errors.join(" / "), true);
+      } else if (uploadedCount > 0) {
+        say(`${uploadedCount}件をクラウドにアップロードしました。`);
+      }
+
+    } catch (error) {
+      reportError("アップロード", error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  $("#imageFiles").addEventListener("change", async e => {
+    const files = [...(e.target.files || [])];
+    e.target.value = "";
+    await handleFileUpload(files, "image");
+  });
+
+  $("#attachments").addEventListener("change", async e => {
+    const files = [...(e.target.files || [])];
+    e.target.value = "";
+    await handleFileUpload(files, "file");
+  });
+
   $("#addPage").addEventListener("click", async () => {
-    if (busy || pages.length >= MAX) return;
+    if (busy || pages.length >= MAX_PAGES) return;
 
     try {
       setBusy(true);
@@ -420,6 +754,7 @@
       pages.push(p);
       active = p.id;
       blocks = [];
+      signedUrlMap = new Map();
 
       render();
       say("ページを作成しました。");
@@ -432,7 +767,7 @@
   });
 
   $("#clonePage").addEventListener("click", async () => {
-    if (busy || pages.length >= MAX) return;
+    if (busy || pages.length >= MAX_PAGES) return;
 
     try {
       setBusy(true);
@@ -440,6 +775,9 @@
 
       const source = currentPage();
       const sourceBlocks = [...blocks];
+      const textBlocks = sourceBlocks.filter(
+        b => b.block_type === "text"
+      );
 
       const created = await createPage(
         source.title + "（コピー）"
@@ -447,8 +785,8 @@
 
       const newBlocks = [];
 
-      for (let i = 0; i < sourceBlocks.length; i++) {
-        const b = sourceBlocks[i];
+      for (let i = 0; i < textBlocks.length; i++) {
+        const b = textBlocks[i];
 
         const copied = await createTextBlock(
           created.id,
@@ -462,9 +800,17 @@
       pages.push(created);
       active = created.id;
       blocks = newBlocks;
+      signedUrlMap = new Map();
 
       render();
-      say("ページを複製しました。");
+
+      if (sourceBlocks.length > textBlocks.length) {
+        say(
+          "ページを複製しました（テキストのみ複製・画像やファイルは容量節約のため対象外）。"
+        );
+      } else {
+        say("ページを複製しました。");
+      }
 
     } catch (error) {
       reportError("ページ複製", error);
@@ -478,7 +824,7 @@
 
     if (!p || busy) return;
 
-    if (!confirm("このページを削除します。よろしいですか？")) {
+    if (!confirm("このページと含まれる画像・ファイルを削除します。よろしいですか？")) {
       return;
     }
 
@@ -486,20 +832,18 @@
       setBusy(true);
       await flushSaves();
 
-      // 現段階ではテキストのみを削除対象とする
-      for (const b of blocks) {
-        await deleteTextBlock(b.id);
-      }
-
       await deletePage(p.id);
 
       pages = pages.filter(x => x.id !== p.id);
       active = pages[0]?.id || null;
 
+      await refreshUsage();
+
       if (active) {
         await loadBlocks();
       } else {
         blocks = [];
+        signedUrlMap = new Map();
         render();
       }
 
@@ -523,7 +867,7 @@
       const created = await createTextBlock(
         p.id,
         "",
-        blocks.length
+        nextSortOrder()
       );
 
       blocks.push(created);
