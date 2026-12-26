@@ -17,10 +17,7 @@ import { supabase } from "./supabase-client.js";
 // Supabase初期化
 // ======================================
 
-const supabase = createClient(
-  SUPABASE_URL,
-  SUPABASE_KEY
-);
+
 
 // ======================================
 // HTML要素
