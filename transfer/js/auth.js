@@ -104,7 +104,8 @@ loginForm.addEventListener(
 
       message.textContent =
         "ログインに成功しました。";
-
+      window.location.replace("./index.html");
+      
       console.info(
         "ログイン成功:",
         verified.user.id
