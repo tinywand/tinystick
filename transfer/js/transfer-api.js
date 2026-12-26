@@ -181,3 +181,26 @@ export async function deleteTextBlock(blockId) {
 
   return true;
 }
+
+// ======================================
+// ページ削除
+// ======================================
+
+export async function deletePage(pageId) {
+
+  const { data, error } = await supabase
+    .from("transfer_pages")
+    .delete()
+    .eq("id", pageId)
+    .select("id");
+
+  checkError(error, "ページ削除");
+
+  if (!data?.length) {
+    throw new Error(
+      "削除対象が見つからないか、削除権限がありません"
+    );
+  }
+
+  return true;
+}
