@@ -6,12 +6,23 @@ const workspace =
 const systemStatus =
   document.getElementById("systemStatus");
 
+const userPanel =
+  document.getElementById("userPanel");
+
+const currentUser =
+  document.getElementById("currentUser");
+
+const logoutButton =
+  document.getElementById("logoutButton");
+
+// ======================================
+// 画面メッセージ
+// ======================================
+
 function showStatus(message, isError = false) {
 
   if (!systemStatus) {
-    console.error(
-      "systemStatusが見つかりません"
-    );
+    console.error("systemStatusが見つかりません");
     return;
   }
 
@@ -19,6 +30,44 @@ function showStatus(message, isError = false) {
   systemStatus.style.color =
     isError ? "#b91c1c" : "#475569";
 }
+
+// ======================================
+// ログアウト処理
+// ======================================
+
+async function logout() {
+
+  logoutButton.disabled = true;
+
+  showStatus("ログアウトしています...");
+
+  try {
+
+    const { error } =
+      await supabase.auth.signOut();
+
+    if (error) {
+      throw error;
+    }
+
+    window.location.replace("./login.html");
+
+  } catch (error) {
+
+    showStatus(
+      "ログアウトに失敗しました。もう一度お試しください。",
+      true
+    );
+
+    console.error("ログアウトエラー:", error);
+
+    logoutButton.disabled = false;
+  }
+}
+
+// ======================================
+// 初期化
+// ======================================
 
 async function initialize() {
 
@@ -38,8 +87,24 @@ async function initialize() {
       return;
     }
 
+    // ユーザー名を表示
+    const username =
+      data.user.email?.split("@")[0] || "ユーザー";
+
+    currentUser.textContent =
+      "ログイン中：" + username;
+
+    userPanel.hidden = false;
+
+    // ログアウトボタン
+    logoutButton.addEventListener(
+      "click",
+      logout
+    );
+
     showStatus("編集画面を読み込んでいます...");
 
+    // app.jsを読み込む
     const script =
       document.createElement("script");
 
@@ -47,9 +112,7 @@ async function initialize() {
 
     script.onload = () => {
 
-      if (workspace) {
-        workspace.hidden = false;
-      }
+      workspace.hidden = false;
 
       showStatus("");
 
@@ -83,9 +146,7 @@ async function initialize() {
       "認証エラー:",
       error
     );
-
   }
-
 }
 
 initialize();
