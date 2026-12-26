@@ -1,22 +1,30 @@
 import { supabase } from "./supabase-client.js";
 
-const workspace = document.querySelector(".workspace");
-const status = document.getElementById("status");
+const workspace =
+  document.querySelector(".workspace");
 
-function showError(message, error = null) {
+const systemStatus =
+  document.getElementById("systemStatus");
 
-  if (status) {
-    status.textContent = message;
+function showStatus(message, isError = false) {
+
+  if (!systemStatus) {
+    console.error(
+      "systemStatusが見つかりません"
+    );
+    return;
   }
 
-  if (error) {
-    console.error("[Tinywand Transfer]", error);
-  }
+  systemStatus.textContent = message;
+  systemStatus.style.color =
+    isError ? "#b91c1c" : "#475569";
 }
 
 async function initialize() {
 
   try {
+
+    showStatus("ログイン状態を確認しています...");
 
     const { data, error } =
       await supabase.auth.getUser();
@@ -30,7 +38,10 @@ async function initialize() {
       return;
     }
 
-    const script = document.createElement("script");
+    showStatus("編集画面を読み込んでいます...");
+
+    const script =
+      document.createElement("script");
 
     script.src = "./js/app.js";
 
@@ -40,12 +51,22 @@ async function initialize() {
         workspace.hidden = false;
       }
 
-      console.info("Tinywand Transfer initialized");
+      showStatus("");
+
+      console.info(
+        "Tinywand Transfer initialized"
+      );
     };
 
     script.onerror = () => {
-      showError(
-        "すまん！！編集機能の読み込みに失敗した!!。ページを再読み込みしてください！。"
+
+      showStatus(
+        "編集画面の読み込みに失敗しました。ページを再読み込みしてください。",
+        true
+      );
+
+      console.error(
+        "app.jsの読み込みに失敗しました"
       );
     };
 
@@ -53,8 +74,13 @@ async function initialize() {
 
   } catch (error) {
 
-    showError(
+    showStatus(
       "認証確認中にエラーが発生しました。通信状態を確認してください。",
+      true
+    );
+
+    console.error(
+      "認証エラー:",
       error
     );
 
