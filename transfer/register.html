@@ -115,13 +115,13 @@
     <form id="registerForm">
 
       <label for="username">
-        ユーザーID（英字4～24文字）
+        ユーザーID（英数字4～24文字）
       </label>
 
       <input
         id="username"
         type="text"
-        pattern="[A-Za-z]{4,24}"
+        pattern="[A-Za-z0-9]{4,24}"
         maxlength="24"
         autocomplete="username"
         required
@@ -184,7 +184,7 @@
 
   </main>
 
-  <script type="module" src="./js/register.js?v=20261226a"></script>
+  <script type="module" src="./js/register.js?v=20261226b"></script>
 
 </body>
 </html>

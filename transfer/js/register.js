@@ -34,9 +34,9 @@ form.addEventListener("submit", async (event) => {
       document.getElementById("registrationCode").value;
 
     // ID確認
-    if (!/^[a-z]{4,24}$/.test(username)) {
+    if (!/^[a-z0-9]{4,24}$/.test(username)) {
       throw new Error(
-        "IDは英字4～24文字で入力してください"
+        "IDは英数字4～24文字で入力してください"
       );
     }
 
