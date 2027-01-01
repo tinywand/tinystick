@@ -6,7 +6,7 @@
  * - 通信エラーとプロフィール未登録を厳密に区別し、再試行を可能にする
  */
 
-import { supabase } from "./supabase-client.js?v=20270101c";
+import { supabase } from "./supabase-client.js?v=20270101d";
 
 const LOGIN_ID_PATTERN = /^[a-z0-9]{4,24}$/;
 const MIN_PASSWORD_LENGTH = 8;

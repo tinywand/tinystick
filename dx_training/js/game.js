@@ -1,17 +1,24 @@
 /**
  * DX能力向上システム 全体制御（main.html用）
  * - レベル設定（levels.json）の読み込みとテーマ切替
- * - Supabase認証済みユーザー情報・評価サマリー・上位3名ランキングの表示
- * - 選択レベルに応じたモードモジュール（現在 mode1）の起動・制御
+ * - 開始時に Edge Function（dx-play）から問題・セッションIDを取得
+ * - 終了時に回答内容のみをサーバーへ送り、サーバー時計と正解照合で正式採点・保存
+ * - 上位3名ランキングおよび最高・前回評価を即時更新
  */
 
-import { logout, requireAuthenticatedProfile } from "./auth.js?v=20270101c";
-import { getTopRanking, getUserScoreSummary, saveScore } from "./score.js?v=20270101c";
+import { logout, requireAuthenticatedProfile } from "./auth.js?v=20270101d";
+import {
+  abortPlaySession,
+  finishPlaySession,
+  getTopRanking,
+  getUserScoreSummary,
+  startPlaySession,
+} from "./score.js?v=20270101d";
 import {
   convertVowelRomajiToHiragana,
   createMode1Session,
   detectCapsLockState,
-} from "./models/mode1.js?v=20270101c";
+} from "./models/mode1.js?v=20270101d";
 
 const TOTAL_LEVEL_COUNT = 8;
 const RESTART_COOLDOWN_MS = 5000;
@@ -54,8 +61,9 @@ let currentUser = null;
 let levelsConfig = [];
 let activeLevelConfig = null;
 let activeSession = null;
+let activeServerSessionId = null;
 let isComposing = false;
-let isSavingScore = false;
+let isBusy = false; // 開始通信中・保存通信中
 let eventsBound = false;
 let restartCooldownUntilMs = 0;
 
@@ -169,7 +177,7 @@ function renderLevelList() {
         button.classList.add("is-active");
       }
       button.addEventListener("click", () => {
-        if (activeSession && activeSession.getStatus() === "running") {
+        if (isBusy || (activeSession && activeSession.getStatus() === "running")) {
           return;
         }
         selectLevel(cfg);
@@ -213,6 +221,7 @@ function selectLevel(levelCfg) {
     activeSession.stop();
     activeSession = null;
   }
+  activeServerSessionId = null;
   restartCooldownUntilMs = 0;
   activeLevelConfig = levelCfg;
   document.body.dataset.theme = levelCfg.theme || "excel";
@@ -220,11 +229,101 @@ function selectLevel(levelCfg) {
   resetStageUI(levelCfg);
 }
 
-function startActiveLevel() {
-  if (!activeLevelConfig || isSavingScore) return;
+async function finalizeWithServer({ answers, clientTimeout, localCheatSuspected }) {
+  const sessionId = activeServerSessionId;
+  activeServerSessionId = null;
+
+  isBusy = true;
+  restartCooldownUntilMs = performance.now() + RESTART_COOLDOWN_MS;
+  dom.answerInput.disabled = true;
+  dom.startBtn.disabled = true;
+  dom.startBtn.textContent = "評価を検証・保存中...";
+  dom.abortBtn.disabled = true;
+
+  if (!localCheatSuspected) {
+    dom.resultPanel.hidden = false;
+    dom.resultStatus.textContent = clientTimeout ? "時間切れ" : "検証中";
+    dom.resultStatus.dataset.cleared = clientTimeout ? "false" : "true";
+    dom.resultElapsed.textContent = "---";
+    dom.resultScore.textContent = "---";
+    dom.resultNote.textContent = "サーバー側で結果を検証・保存しています...";
+  }
+
+  try {
+    const serverRes = await finishPlaySession({
+      sessionId,
+      answers,
+      clientTimeout,
+    });
+
+    if (!serverRes.ok) {
+      if (localCheatSuspected) {
+        window.location.replace("./penalty.html");
+        return;
+      }
+      dom.resultPanel.hidden = false;
+      dom.resultStatus.textContent = "保存失敗";
+      dom.resultStatus.dataset.cleared = "false";
+      dom.resultNote.textContent = serverRes.error || "評価の保存に失敗しました。";
+      setFeedback("error", serverRes.error || "評価の保存に失敗しました。");
+      dom.statusBarState.textContent = "通信エラー";
+      return;
+    }
+
+    if (serverRes.status === "cheat") {
+      // サーバー時計で3秒未満チート検知（ログ記録済み・評価保存なし）
+      window.location.replace("./penalty.html");
+      return;
+    }
+
+    await Promise.all([refreshScoreSummary(), refreshRanking()]);
+
+    const cleared = serverRes.status === "cleared";
+    dom.resultPanel.hidden = false;
+    dom.resultStatus.textContent = cleared ? "クリア" : "時間切れ";
+    dom.resultStatus.dataset.cleared = cleared ? "true" : "false";
+    dom.resultElapsed.textContent = formatSeconds(serverRes.elapsedSec);
+    dom.resultScore.textContent = `${serverRes.score} 点`;
+    dom.elapsedTimeDisplay.textContent = formatSeconds(serverRes.elapsedSec);
+    dom.remainingTimeDisplay.textContent = formatSeconds(
+      Math.max(0, (activeLevelConfig?.timeLimitSec ?? 40) - serverRes.elapsedSec)
+    );
+    dom.statusBarState.textContent = cleared ? "完了" : "時間切れ";
+    dom.statusBarDetail.textContent = `評価 ${serverRes.score} 点`;
+
+    if (cleared) {
+      setFeedback("success", "全問正解です。演習を完了しました。");
+      const bestNote = serverRes.isNewBest ? " / 最高評価を更新しました。" : "";
+      dom.resultNote.textContent = `計算対象秒数：${serverRes.flooredSec}秒（小数点以下切り捨て・サーバー計測）${bestNote}`;
+    } else {
+      setFeedback("timeout", "時間切れです。入力を終了します。");
+      dom.resultNote.textContent = "制限時間（40.00秒）を超過したため評価は0点です。";
+    }
+  } catch (err) {
+    console.error("finalizeWithServer error:", err);
+    if (localCheatSuspected) {
+      window.location.replace("./penalty.html");
+      return;
+    }
+    dom.resultPanel.hidden = false;
+    dom.resultNote.textContent = "評価の保存中に通信エラーが発生しました。";
+  } finally {
+    isBusy = false;
+    dom.startBtn.disabled = false;
+    dom.startBtn.textContent = "もう一度演習する（Enter）";
+  }
+}
+
+async function startActiveLevel() {
+  if (!activeLevelConfig || isBusy) return;
 
   if (performance.now() < restartCooldownUntilMs) {
     setFeedback("error", "クールダウンちう");
+    return;
+  }
+
+  if (activeLevelConfig.mode !== "mode1") {
+    setFeedback("error", "このレベルは現在準備中です。");
     return;
   }
 
@@ -233,13 +332,29 @@ function startActiveLevel() {
     activeSession = null;
   }
 
-  if (activeLevelConfig.mode !== "mode1") {
-    setFeedback("error", "このレベルは現在準備中です。");
+  isBusy = true;
+  dom.resultPanel.hidden = true;
+  dom.startBtn.disabled = true;
+  dom.startBtn.textContent = "準備中...";
+  dom.abortBtn.disabled = true;
+  dom.answerInput.disabled = true;
+  dom.statusBarState.textContent = "開始準備中...";
+  setFeedback("idle", "サーバーから出題データを取得しています...");
+
+  const started = await startPlaySession(activeLevelConfig.level);
+  isBusy = false;
+
+  if (!started.ok) {
+    dom.startBtn.disabled = false;
+    dom.startBtn.textContent = "演習開始（Enter）";
+    dom.statusBarState.textContent = "通信エラー";
+    setFeedback("error", started.error || "開始準備に失敗しました。再度お試しください。");
     return;
   }
 
+  activeServerSessionId = started.sessionId;
   restartCooldownUntilMs = 0;
-  dom.resultPanel.hidden = true;
+
   dom.questionDisplay.classList.remove("is-placeholder");
   dom.answerInput.disabled = false;
   dom.answerInput.value = "";
@@ -247,7 +362,13 @@ function startActiveLevel() {
   dom.abortBtn.disabled = false;
   dom.statusBarState.textContent = "演習中";
 
-  activeSession = createMode1Session(activeLevelConfig, {
+  const sessionConfig = {
+    ...activeLevelConfig,
+    timeLimitSec: started.timeLimitSec || activeLevelConfig.timeLimitSec,
+    presetQuestions: started.questions,
+  };
+
+  activeSession = createMode1Session(sessionConfig, {
     onStateChange(state) {
       dom.questionDisplay.textContent = state.question;
       dom.progressText.textContent = `${state.currentLength}文字（${state.stepIndex} / ${state.totalSteps}）`;
@@ -273,58 +394,20 @@ function startActiveLevel() {
       dom.elapsedTimeDisplay.textContent = formatSeconds(elapsedSec);
       dom.remainingTimeDisplay.textContent = formatSeconds(remainingSec);
     },
-    onCheatDetected() {
-      dom.answerInput.disabled = true;
-      dom.abortBtn.disabled = true;
-      // 評価は保存せず、ペナルティ画面へ強制転送
-      window.location.replace("./penalty.html");
+    async onCheatDetected(info) {
+      // 3秒未満の疑いでもサーバー時計で最終判定＆監査ログ記録を行う
+      await finalizeWithServer({
+        answers: info.answers,
+        clientTimeout: false,
+        localCheatSuspected: true,
+      });
     },
     async onFinish(result) {
-      isSavingScore = true;
-      restartCooldownUntilMs = performance.now() + RESTART_COOLDOWN_MS;
-      dom.answerInput.disabled = true;
-      dom.startBtn.disabled = true;
-      dom.startBtn.textContent = "評価を保存中...";
-      dom.abortBtn.disabled = true;
-      dom.statusBarState.textContent = result.cleared ? "完了" : "時間切れ";
-      dom.statusBarDetail.textContent = `評価 ${result.score} 点`;
-
-      dom.resultPanel.hidden = false;
-      dom.resultStatus.textContent = result.cleared ? "クリア" : "時間切れ";
-      dom.resultStatus.dataset.cleared = result.cleared ? "true" : "false";
-      dom.resultElapsed.textContent = formatSeconds(result.elapsedSec);
-      dom.resultScore.textContent = `${result.score} 点`;
-      dom.resultNote.textContent = "評価を保存しています...";
-
-      try {
-        const saved = await saveScore({
-          level: activeLevelConfig.level,
-          score: result.score,
-          elapsedSec: result.elapsedSec,
-          cleared: result.cleared,
-        });
-
-        await Promise.all([refreshScoreSummary(), refreshRanking()]);
-
-        if (!saved.ok) {
-          dom.resultNote.textContent = `評価の保存に失敗しました（${saved.error || "通信エラー"}）。`;
-          return;
-        }
-
-        if (result.cleared) {
-          const bestNote = saved.isNewBest ? " / 最高評価を更新しました。" : "";
-          dom.resultNote.textContent = `計算対象秒数：${result.flooredSec}秒（小数点以下切り捨て）${bestNote}`;
-        } else {
-          dom.resultNote.textContent = "制限時間（40.00秒）を超過したため評価は0点です。";
-        }
-      } catch (err) {
-        console.error("onFinish save error:", err);
-        dom.resultNote.textContent = "評価の保存中にエラーが発生しました。";
-      } finally {
-        isSavingScore = false;
-        dom.startBtn.disabled = false;
-        dom.startBtn.textContent = "もう一度演習する（Enter）";
-      }
+      await finalizeWithServer({
+        answers: result.answers,
+        clientTimeout: !result.cleared,
+        localCheatSuspected: false,
+      });
     },
   });
 
@@ -333,10 +416,15 @@ function startActiveLevel() {
 }
 
 function abortActiveLevel() {
-  if (isSavingScore) return;
+  if (isBusy) return;
   if (activeSession) {
     activeSession.stop();
     activeSession = null;
+  }
+  if (activeServerSessionId) {
+    const idToAbort = activeServerSessionId;
+    activeServerSessionId = null;
+    abortPlaySession(idToAbort);
   }
   restartCooldownUntilMs = 0;
   if (activeLevelConfig) {
@@ -387,7 +475,7 @@ function bindInputEvents() {
     if (event.repeat || event.isComposing || isComposing || event.keyCode === 229) {
       return;
     }
-    if (isSavingScore || (activeSession && activeSession.getStatus() === "running")) {
+    if (isBusy || (activeSession && activeSession.getStatus() === "running")) {
       return;
     }
     if (!activeLevelConfig || dom.startBtn.disabled) {
@@ -432,11 +520,15 @@ function bindGlobalButtonsOnce() {
 
   dom.logoutBtn.addEventListener("click", async () => {
     if (activeSession) activeSession.stop();
+    if (activeServerSessionId) {
+      abortPlaySession(activeServerSessionId);
+      activeServerSessionId = null;
+    }
     await logout();
     window.location.href = "./index.html";
   });
 
-  dom.startBtn.addEventListener("click", startActiveLevel);
+  dom.startBtn.addEventListener("click", () => startActiveLevel());
   dom.abortBtn.addEventListener("click", abortActiveLevel);
   dom.retryInitBtn.addEventListener("click", () => init());
   bindInputEvents();

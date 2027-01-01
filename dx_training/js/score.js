@@ -1,10 +1,151 @@
 /**
- * DX能力向上システム 評価保存・ランキング取得モジュール（Supabase 連携）
+ * DX能力向上システム サーバー検証セッション・評価・ランキング取得モジュール
+ * - 演習開始・終了・採点はすべて Edge Function（dx-play）経由でサーバー側が実施
+ * - クライアントからの直接スコア送信（dx_record_score）はDB側で権限剥奪済み
  * - DB内部エラーや英語システムエラーをフロント画面へ一切露出しない
  */
 
-import { supabase } from "./supabase-client.js?v=20270101c";
-import { sanitizeUserError } from "./auth.js?v=20270101c";
+import { supabase } from "./supabase-client.js?v=20270101d";
+import { sanitizeUserError } from "./auth.js?v=20270101d";
+
+const NETWORK_ERROR_MESSAGE =
+  "通信エラーが発生しました。ネットワーク接続を確認して再度お試しください。";
+
+function isLikelyNetworkError(err) {
+  const msg = String(err?.message ?? err ?? "").toLowerCase();
+  return (
+    msg.includes("failed to fetch") ||
+    msg.includes("network") ||
+    msg.includes("load failed") ||
+    err?.status === 0
+  );
+}
+
+async function extractFunctionError(data, error, fallback) {
+  if (data && typeof data.error === "string") {
+    return sanitizeUserError(data.error, fallback);
+  }
+  if (error?.context && typeof error.context.json === "function") {
+    try {
+      const body = await error.context.json();
+      if (body && typeof body.error === "string") {
+        return sanitizeUserError(body.error, fallback);
+      }
+    } catch {
+      // JSON解析失敗時はフォールバック
+    }
+  }
+  if (isLikelyNetworkError(error)) {
+    return NETWORK_ERROR_MESSAGE;
+  }
+  return sanitizeUserError(error?.message, fallback);
+}
+
+/**
+ * サーバー側で演習セッションを開始し、問題とセッションIDを受け取る
+ * @param {number} level
+ * @returns {Promise<{ ok: boolean, sessionId?: string, questions?: string[], timeLimitSec?: number, error?: string }>}
+ */
+export async function startPlaySession(level) {
+  try {
+    const { data, error } = await supabase.functions.invoke("dx-play", {
+      body: {
+        action: "start",
+        level,
+      },
+    });
+
+    if (error || !data?.success || !data?.sessionId || !Array.isArray(data?.questions)) {
+      if (error) console.error("dx-play start error:", error);
+      const msg = await extractFunctionError(
+        data,
+        error,
+        "演習の開始準備に失敗しました。時間をおいて再度お試しください。"
+      );
+      return { ok: false, error: msg };
+    }
+
+    return {
+      ok: true,
+      sessionId: String(data.sessionId),
+      questions: data.questions.map((q) => String(q)),
+      timeLimitSec: Number(data.timeLimitSec ?? 40),
+    };
+  } catch (err) {
+    console.error("startPlaySession exception:", err);
+    return { ok: false, error: NETWORK_ERROR_MESSAGE };
+  }
+}
+
+/**
+ * 演習終了時に回答内容のみをサーバーへ送り、サーバー時計と正解照合で正式採点・保存する
+ * @param {{ sessionId: string, answers: string[], clientTimeout: boolean }} payload
+ * @returns {Promise<{
+ *   ok: boolean,
+ *   status?: "cleared" | "timeout" | "cheat",
+ *   score?: number,
+ *   elapsedSec?: number,
+ *   flooredSec?: number,
+ *   bestScore?: number | null,
+ *   lastScore?: number | null,
+ *   isNewBest?: boolean,
+ *   error?: string
+ * }>}
+ */
+export async function finishPlaySession({ sessionId, answers, clientTimeout }) {
+  try {
+    const { data, error } = await supabase.functions.invoke("dx-play", {
+      body: {
+        action: "finish",
+        sessionId,
+        answers: Array.isArray(answers) ? answers : [],
+        clientTimeout: Boolean(clientTimeout),
+      },
+    });
+
+    if (error || !data?.success) {
+      if (error) console.error("dx-play finish error:", error);
+      const msg = await extractFunctionError(
+        data,
+        error,
+        "評価の検証・保存に失敗しました。通信状況を確認してください。"
+      );
+      return { ok: false, error: msg };
+    }
+
+    return {
+      ok: true,
+      status: data.status,
+      score: typeof data.score === "number" ? data.score : 0,
+      elapsedSec: typeof data.elapsedSec === "number" ? data.elapsedSec : 0,
+      flooredSec: typeof data.flooredSec === "number" ? data.flooredSec : 0,
+      bestScore: typeof data.bestScore === "number" ? data.bestScore : null,
+      lastScore: typeof data.lastScore === "number" ? data.lastScore : null,
+      isNewBest: Boolean(data.isNewBest),
+    };
+  } catch (err) {
+    console.error("finishPlaySession exception:", err);
+    return { ok: false, error: NETWORK_ERROR_MESSAGE };
+  }
+}
+
+/**
+ * 中断したセッションをサーバー側で閉じる（失敗してもUIを止めない）
+ * @param {string} sessionId
+ */
+export async function abortPlaySession(sessionId) {
+  if (!sessionId) return;
+  try {
+    await supabase.functions.invoke("dx-play", {
+      body: {
+        action: "abort",
+        sessionId,
+      },
+    });
+  } catch (err) {
+    console.error("abortPlaySession error:", err);
+  }
+}
 
 /**
  * ログイン中ユーザーの最高評価・前回評価を取得する
@@ -36,57 +177,6 @@ export async function getUserScoreSummary(userId) {
   } catch (err) {
     console.error("getUserScoreSummary exception:", err);
     return { ok: false, bestScore: null, lastScore: null };
-  }
-}
-
-/**
- * 演習終了時の評価を Supabase に記録する（全プレイ履歴＋最高・前回評価更新）
- * @param {{ level: number, score: number, elapsedSec: number, cleared: boolean }} payload
- * @returns {Promise<{ ok: boolean, bestScore: number | null, lastScore: number | null, isNewBest: boolean, error?: string }>}
- */
-export async function saveScore(payload) {
-  const { level, score, elapsedSec, cleared } = payload;
-  const numericScore = Number.isFinite(score) ? Math.max(0, Math.floor(score)) : 0;
-  const numericElapsed = Number.isFinite(elapsedSec) ? Math.max(0, Number(elapsedSec.toFixed(2))) : 0;
-
-  try {
-    const { data, error } = await supabase.rpc("dx_record_score", {
-      p_level: level,
-      p_score: numericScore,
-      p_elapsed_sec: numericElapsed,
-      p_cleared: Boolean(cleared),
-    });
-
-    if (error) {
-      console.error("dx_record_score error:", error);
-      return {
-        ok: false,
-        bestScore: null,
-        lastScore: numericScore,
-        isNewBest: false,
-        error: sanitizeUserError(
-          error.message,
-          "評価の保存に失敗しました。通信状況を確認してください。"
-        ),
-      };
-    }
-
-    const row = Array.isArray(data) ? data[0] : data;
-    return {
-      ok: true,
-      bestScore: typeof row?.best_score === "number" ? row.best_score : numericScore,
-      lastScore: typeof row?.last_score === "number" ? row.last_score : numericScore,
-      isNewBest: Boolean(row?.is_new_best),
-    };
-  } catch (err) {
-    console.error("saveScore exception:", err);
-    return {
-      ok: false,
-      bestScore: null,
-      lastScore: numericScore,
-      isNewBest: false,
-      error: "通信エラーが発生しました。ネットワーク接続を確認してください。",
-    };
   }
 }
 

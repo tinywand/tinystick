@@ -1,10 +1,10 @@
 /**
  * レベル1：ぼいん入力演習（mode1）
- * - 母音（あ・い・う・え・お）2文字〜8文字を連続文字なしでランダム生成
+ * - サーバー発行問題（presetQuestions）または母音ランダム生成（連続文字なし）に対応
  * - 半角ローマ字 a/i/u/e/o（大文字許容）入力を画面上でひらがな表示へ変換
  * - Enterで回答確定、不正解・入力途中Enterは同じ問題を再挑戦
  * - 制限時間40秒全体共有、経過時間は小数第2位表示・秒数切り捨てで評価算出
- * - 3.00秒未満クリアはチート検知コールバックを発火
+ * - 回答履歴（answers）を保持し、終了時にサーバー側検証（dx-play）へ渡す
  */
 
 const VOWELS = ["あ", "い", "う", "え", "お"];
@@ -105,12 +105,12 @@ export function detectCapsLockState(event) {
 
 /**
  * レベル1の1回分の演習セッションを生成する
- * @param {{ timeLimitSec?: number, minLength?: number, maxLength?: number }} config
+ * @param {{ timeLimitSec?: number, minLength?: number, maxLength?: number, presetQuestions?: string[] }} config
  * @param {{
  *   onStateChange?: (state: object) => void,
  *   onTimerTick?: (timing: { elapsedSec: number, remainingSec: number }) => void,
- *   onCheatDetected?: (info: { elapsedSec: number }) => void,
- *   onFinish?: (result: { cleared: boolean, score: number, elapsedSec: number, flooredSec: number, reason: string }) => void
+ *   onCheatDetected?: (info: { elapsedSec: number, answers: string[] }) => void,
+ *   onFinish?: (result: { cleared: boolean, score: number, elapsedSec: number, flooredSec: number, reason: string, answers: string[] }) => void
  * }} callbacks
  */
 export function createMode1Session(config, callbacks = {}) {
@@ -118,10 +118,15 @@ export function createMode1Session(config, callbacks = {}) {
   const minLength = Number(config?.minLength ?? 2);
   const maxLength = Number(config?.maxLength ?? 8);
   const totalSteps = maxLength - minLength + 1;
+  const presetQuestions =
+    Array.isArray(config?.presetQuestions) && config.presetQuestions.length === totalSteps
+      ? config.presetQuestions.map((q) => String(q))
+      : null;
 
   let status = "idle"; // "idle" | "running" | "finished"
   let currentLength = minLength;
   let currentQuestion = "";
+  let submittedAnswers = [];
   let startTimeMs = 0;
   let timerId = null;
 
@@ -135,6 +140,14 @@ export function createMode1Session(config, callbacks = {}) {
   function getElapsedSec() {
     if (status === "idle") return 0;
     return Math.max(0, (performance.now() - startTimeMs) / 1000);
+  }
+
+  function pickQuestionForLength(len) {
+    const idx = len - minLength;
+    if (presetQuestions && presetQuestions[idx]) {
+      return presetQuestions[idx];
+    }
+    return generateVowelQuestion(len);
   }
 
   function emitState(extra = {}) {
@@ -174,6 +187,7 @@ export function createMode1Session(config, callbacks = {}) {
         elapsedSec: timeLimitSec,
         flooredSec: timeLimitSec,
         reason: "timeout",
+        answers: [...submittedAnswers],
       });
     }
   }
@@ -182,7 +196,8 @@ export function createMode1Session(config, callbacks = {}) {
     clearTimer();
     status = "running";
     currentLength = minLength;
-    currentQuestion = generateVowelQuestion(currentLength);
+    submittedAnswers = [];
+    currentQuestion = pickQuestionForLength(currentLength);
     startTimeMs = performance.now();
 
     if (typeof callbacks.onTimerTick === "function") {
@@ -233,6 +248,8 @@ export function createMode1Session(config, callbacks = {}) {
     const normalized = convertVowelRomajiToHiragana(rawInput);
 
     if (normalized === currentQuestion) {
+      submittedAnswers.push(normalized);
+
       if (currentLength >= maxLength) {
         status = "finished";
         clearTimer();
@@ -247,7 +264,10 @@ export function createMode1Session(config, callbacks = {}) {
 
         if (evaluation.status === "cheat") {
           if (typeof callbacks.onCheatDetected === "function") {
-            callbacks.onCheatDetected({ elapsedSec });
+            callbacks.onCheatDetected({
+              elapsedSec: clampedElapsed,
+              answers: [...submittedAnswers],
+            });
           }
           return;
         }
@@ -259,7 +279,7 @@ export function createMode1Session(config, callbacks = {}) {
 
         emitState({
           feedbackType: "success",
-          feedbackMessage: "全問正解です。演習を完了しました。",
+          feedbackMessage: "全問正解です。結果を検証しています...",
           clearInput: false,
         });
 
@@ -270,6 +290,7 @@ export function createMode1Session(config, callbacks = {}) {
             elapsedSec: clampedElapsed,
             flooredSec: evaluation.flooredSec,
             reason: "cleared",
+            answers: [...submittedAnswers],
           });
         }
         return;
@@ -277,7 +298,7 @@ export function createMode1Session(config, callbacks = {}) {
 
       // 次の文字数へ進む
       currentLength += 1;
-      currentQuestion = generateVowelQuestion(currentLength);
+      currentQuestion = pickQuestionForLength(currentLength);
       emitState({
         feedbackType: "success",
         feedbackMessage: `正解！ 次は${currentLength}文字です。`,
