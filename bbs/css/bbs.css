@@ -1,5 +1,5 @@
 /* =====================================================================
- * tinywand BBS - 旧2ちゃんねる風レトロスタイルシート
+ * tinywand BBS - レトロスタイルシート
  * AA（アスキーアート）崩れ防止 ＋ モバイルレスポンシブ対応
  * ===================================================================== */
 
@@ -86,7 +86,7 @@ a:hover {
   cursor: pointer;
 }
 
-/* 2ペイン（旧2chフレーム風） */
+/* 2ペイン（某サイトフレーム風） */
 .bbs-shell {
   display: flex;
   min-height: 100vh;
@@ -174,7 +174,7 @@ a:hover {
   padding: 12px 18px 40px;
 }
 
-/* 共通ボックス（旧2chの丸角・枠表現） */
+/* 共通ボックス（丸角・枠表現） */
 .box-2ch {
   background: var(--bg-board-box);
   border: 1px solid var(--border-box);
@@ -454,7 +454,7 @@ a:hover {
   gap: 10px;
 }
 
-/* 書き込みフォーム（旧2ch風） */
+/* 書き込みフォーム */
 .post-form-box {
   background: #e6e6e6;
   border: 1px solid #888888;
