@@ -6,7 +6,7 @@
 
 window.BBS_CONFIG = {
   // 末尾のスラッシュ "/" は付けないでください
-  API_BASE_URL: "",
+  API_BASE_URL: "https://tinywand-bbs-worker.tinywand.workers.dev",
 
   // ローカル開発用フォールバック（localhost で開いた場合のみ使用）
   LOCAL_DEV_API_BASE_URL: "http://127.0.0.1:8787",

@@ -680,6 +680,10 @@ export default {
       });
     }
 
+    if (request.method !== "GET" && !isOriginAllowed(request, env)) {
+      return errorResponse("許可されていないオリジンからのリクエストです。", 403, request, env, "ORIGIN_FORBIDDEN");
+    }
+
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
 

@@ -1,6 +1,7 @@
 name = "tinywand-bbs-worker"
 main = "src/index.js"
 compatibility_date = "2026-01-01"
+workers_dev = true
 
 # ------------------------------------------------------------------
 # Cloudflare D1 データベース設定
@@ -18,8 +19,8 @@ database_id = "24061310-e8d3-4dc7-885f-89ec9fa06dde"
 #    Cloudflare ダッシュボードまたは `wrangler secret put` で設定します。
 # ------------------------------------------------------------------
 [vars]
-# フロントエンドを配置するオリジンをカンマ区切りで指定（開発中は * でも可）
-ALLOWED_ORIGINS = "*"
+# フロントエンドのオリジンのみ許可（他サイトからの不正リクエストを拒否）
+ALLOWED_ORIGINS = "https://tinywand.github.io"
 POST_COOLDOWN_SEC = "10"
 THREAD_COOLDOWN_SEC = "180"
 MAX_RES_PER_THREAD = "1000"
