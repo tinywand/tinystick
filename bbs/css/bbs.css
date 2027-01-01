@@ -23,7 +23,8 @@
   --quote-green: #2f6f2f;
   --error-bg: #ffe5e5;
   --error-border: #cc0000;
-  --top-bg-image: none;
+  --top-bg-image: url("../images/top-bg.jpg");
+  --top-bg-opacity: 0.35;
   --font-bbs: "MS PGothic", "ＭＳ Ｐゴシック", "IPA Mona PGothic", "IPAMonaPGothic", "Mona", "Hiragino Kaku Gothic ProN", sans-serif;
 }
 
@@ -177,13 +178,24 @@ a:hover {
 
 /* 板未選択時のトップ画面（背景画像表示用） */
 .bbs-main.is-top-screen {
+  position: relative;
   padding: 0;
   min-height: 100vh;
   background-color: var(--bg-main);
+  overflow: hidden;
+}
+
+.bbs-main.is-top-screen::before {
+  content: "";
+  position: absolute;
+  inset: 24px;
   background-image: var(--top-bg-image);
   background-position: center center;
   background-repeat: no-repeat;
   background-size: contain;
+  opacity: var(--top-bg-opacity);
+  mix-blend-mode: multiply;
+  pointer-events: none;
 }
 
 /* 共通ボックス（丸角・枠表現） */
