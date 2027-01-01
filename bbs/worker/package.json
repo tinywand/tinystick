@@ -1,0 +1,15 @@
+{
+  "name": "tinywand-bbs-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:local": "wrangler d1 execute tinywand-bbs-db --local --file=./schema.sql",
+    "db:remote": "wrangler d1 execute tinywand-bbs-db --remote --file=./schema.sql"
+  },
+  "devDependencies": {
+    "wrangler": "^3.100.0"
+  }
+}

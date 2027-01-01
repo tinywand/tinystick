@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>管理人パネル - tinywand BBS</title>
+  <link rel="stylesheet" href="./css/bbs.css">
+  <style>
+    .admin-wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 14px 16px 48px;
+    }
+    .admin-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .admin-tab {
+      background: #e2e2e2;
+      border: 2px outset #cccccc;
+      padding: 5px 12px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 13px;
+    }
+    .admin-tab.active {
+      background: #ccffcc;
+      border-color: #448844;
+      font-weight: 700;
+    }
+    .admin-panel {
+      display: none;
+    }
+    .admin-panel.active {
+      display: block;
+    }
+    .admin-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 12px;
+    }
+    .admin-table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #ffffff;
+      font-size: 13px;
+      margin-top: 8px;
+    }
+    .admin-table th,
+    .admin-table td {
+      border: 1px solid #999999;
+      padding: 5px 7px;
+      vertical-align: top;
+      text-align: left;
+    }
+    .admin-table th {
+      background: #d9edd9;
+    }
+    .btn-mini {
+      background: #f0f0f0;
+      border: 1px solid #888888;
+      padding: 2px 7px;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      margin: 1px 2px;
+    }
+    .btn-mini.danger {
+      background: #ffe0e0;
+      border-color: #cc4444;
+      color: #880000;
+    }
+    .btn-mini.ok {
+      background: #e0f5e0;
+      border-color: #338833;
+      color: #005500;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="admin-wrap">
+    <div class="box-2ch" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+      <div>
+        <h1 style="margin:0;font-size:20px;">★ tinywand BBS 管理人パネル ★</h1>
+        <div style="font-size:12px;color:#335533;">板管理・削除人（あぼーん）・NGワード・アク禁・キャップ管理</div>
+      </div>
+      <div style="font-size:13px;">
+        <a href="./">← 掲示板に戻る</a>
+        <span id="logoutWrap" style="display:none;margin-left:10px;">
+          <button type="button" id="logoutBtn" class="toolbar-btn">ログアウト</button>
+        </span>
+      </div>
+    </div>
+
+    <div id="adminGlobalMsg"></div>
+
+    <!-- ログイン画面 -->
+    <section id="loginSection" class="box-2ch-gray">
+      <h2 style="margin:0 0 8px;font-size:16px;">管理人ログイン</h2>
+      <form id="adminLoginForm" class="form-row">
+        <label>管理パスワード：
+          <input type="password" id="adminPasswordInput" class="input-2ch name-input" required autocomplete="current-password">
+        </label>
+        <button type="submit" class="btn-submit-2ch">ログイン</button>
+      </form>
+      <div class="form-hint">※ Cloudflare Workers のシークレット <code>ADMIN_PASSWORD</code> で設定したパスワードを入力してください。</div>
+    </section>
+
+    <!-- 管理本体 -->
+    <section id="dashboardSection" style="display:none;">
+      <div class="admin-tabs">
+        <button type="button" class="admin-tab active" data-tab="boards">板管理</button>
+        <button type="button" class="admin-tab" data-tab="threads">スレ・削除人</button>
+        <button type="button" class="admin-tab" data-tab="ng">NGワード</button>
+        <button type="button" class="admin-tab" data-tab="bans">アク禁（IP規制）</button>
+        <button type="button" class="admin-tab" data-tab="caps">キャップ（★）</button>
+        <button type="button" class="admin-tab" data-tab="settings">全体設定</button>
+      </div>
+
+      <!-- 1. 板管理 -->
+      <div id="panel-boards" class="admin-panel active box-2ch-gray">
+        <h2 style="margin:0 0 8px;font-size:16px;">板の追加・編集</h2>
+        <form id="boardForm">
+          <div class="form-row">
+            <label>スラッグ(英小文字)：<input type="text" name="slug" class="input-2ch" required pattern="[a-z0-9_-]{2,32}" placeholder="例: zatsudan"></label>
+            <label>カテゴリ：<input type="text" name="category" class="input-2ch" required placeholder="例: 実況・雑談"></label>
+            <label>板名：<input type="text" name="title" class="input-2ch" required placeholder="例: 雑談"></label>
+          </div>
+          <div class="form-row">
+            <label>説明：<input type="text" name="subtitle" class="input-2ch title-input" placeholder="板の説明"></label>
+          </div>
+          <div class="form-row">
+            <label>デフォルト名：<input type="text" name="default_name" class="input-2ch" value="風吹けば名無し"></label>
+            <label>並び順：<input type="number" name="sort_order" class="input-2ch" style="width:80px;" value="100"></label>
+            <label><input type="checkbox" name="is_archived"> 非表示（アーカイブ）</label>
+          </div>
+          <div class="form-row">
+            <textarea name="local_rule" class="textarea-2ch" rows="3" placeholder="ローカルルール（改行可）"></textarea>
+          </div>
+          <div class="form-row">
+            <button type="submit" class="btn-submit-2ch">板を保存</button>
+            <button type="button" id="boardFormReset" class="toolbar-btn">新規入力に戻す</button>
+          </div>
+        </form>
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr><th>順</th><th>スラッグ</th><th>カテゴリ</th><th>板名</th><th>デフォルト名</th><th>スレ数</th><th>状態</th><th>操作</th></tr>
+            </thead>
+            <tbody id="boardsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 2. スレ・削除人 -->
+      <div id="panel-threads" class="admin-panel box-2ch-gray">
+        <h2 style="margin:0 0 8px;font-size:16px;">スレッド管理・レス削除（あぼーん）</h2>
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr><th>ID</th><th>板</th><th>スレタイ</th><th>レス</th><th>状態</th><th>操作</th></tr>
+            </thead>
+            <tbody id="threadsTableBody"></tbody>
+          </table>
+        </div>
+        <div id="threadInspector" style="margin-top:16px;"></div>
+      </div>
+
+      <!-- 3. NGワード -->
+      <div id="panel-ng" class="admin-panel box-2ch-gray">
+        <h2 style="margin:0 0 8px;font-size:16px;">NGワード管理</h2>
+        <form id="ngForm" class="form-row">
+          <label>NGワード：<input type="text" name="word" class="input-2ch" required></label>
+          <label>メモ：<input type="text" name="note" class="input-2ch" placeholder="理由など"></label>
+          <label><input type="checkbox" name="is_regex"> 正規表現</label>
+          <button type="submit" class="btn-submit-2ch">追加</button>
+        </form>
+        <table class="admin-table">
+          <thead><tr><th>ID</th><th>ワード</th><th>種別</th><th>メモ</th><th>操作</th></tr></thead>
+          <tbody id="ngTableBody"></tbody>
+        </table>
+      </div>
+
+      <!-- 4. アク禁 -->
+      <div id="panel-bans" class="admin-panel box-2ch-gray">
+        <h2 style="margin:0 0 8px;font-size:16px;">アク禁（IPハッシュ規制）</h2>
+        <form id="banForm" class="form-row">
+          <label>IPハッシュ：<input type="text" name="ip_hash" class="input-2ch mono" required placeholder="スレ詳細画面からワンクリック登録も可"></label>
+          <label>理由：<input type="text" name="reason" class="input-2ch" value="荒らし行為のため規制"></label>
+          <label>時間(空=無期限)：<input type="number" name="hours" class="input-2ch" style="width:90px;" min="1" placeholder="24"></label>
+          <button type="submit" class="btn-submit-2ch">規制登録</button>
+        </form>
+        <table class="admin-table">
+          <thead><tr><th>IPハッシュ</th><th>理由</th><th>期限</th><th>操作</th></tr></thead>
+          <tbody id="bansTableBody"></tbody>
+        </table>
+      </div>
+
+      <!-- 5. キャップ -->
+      <div id="panel-caps" class="admin-panel box-2ch-gray">
+        <h2 style="margin:0 0 8px;font-size:16px;">管理人・運営キャップ（★）</h2>
+        <p class="form-hint" style="margin-bottom:8px;">名前欄に <code>名前#キャップキー</code>（または <code>#キャップキー</code>）と入力して書き込むと、特別な表記になります。</p>
+        <form id="capForm" class="form-row">
+          <label>キャップキー(4文字以上)：<input type="password" name="cap_key" class="input-2ch" required minlength="4"></label>
+          <label>表示名：<input type="text" name="display_name" class="input-2ch" required value="管理人 ★"></label>
+          <label>色：<input type="color" name="color" value="#B00020"></label>
+          <label><input type="checkbox" name="hide_id" checked> IDを???にする</label>
+          <button type="submit" class="btn-submit-2ch">発行</button>
+        </form>
+        <table class="admin-table">
+          <thead><tr><th>ID</th><th>表示名</th><th>色</th><th>ID非表示</th><th>操作</th></tr></thead>
+          <tbody id="capsTableBody"></tbody>
+        </table>
+      </div>
+
+      <!-- 6. 全体設定 -->
+      <div id="panel-settings" class="admin-panel box-2ch-gray">
+        <h2 style="margin:0 0 8px;font-size:16px;">全体設定</h2>
+        <form id="settingsForm">
+          <div class="form-row">
+            <label>掲示板タイトル：<input type="text" name="site_title" class="input-2ch name-input"></label>
+          </div>
+          <div class="form-row">
+            <label>レス連投制限（秒）：<input type="number" name="post_cooldown_sec" class="input-2ch" style="width:90px;" min="0"></label>
+            <label>スレ立て間隔制限（秒）：<input type="number" name="thread_cooldown_sec" class="input-2ch" style="width:90px;" min="0"></label>
+          </div>
+          <div class="form-row">
+            <label>1001レスの名前：<input type="text" name="over1000_name" class="input-2ch"></label>
+          </div>
+          <div class="form-row">
+            <label style="align-items:flex-start;">1001レスの本文：
+              <textarea name="over1000_body" class="textarea-2ch" rows="3"></textarea>
+            </label>
+          </div>
+          <div class="form-row">
+            <button type="submit" class="btn-submit-2ch">設定を保存</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <script src="./js/config.js"></script>
+  <script src="./js/api.js"></script>
+  <script src="./js/formatter.js"></script>
+  <script src="./js/admin.js"></script>
+</body>
+</html>

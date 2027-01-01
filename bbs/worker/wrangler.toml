@@ -1,0 +1,25 @@
+name = "tinywand-bbs-worker"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+# ------------------------------------------------------------------
+# Cloudflare D1 データベース設定
+# database_id は Cloudflare で D1 を作成後に発行される ID に書き換えてください。
+# 詳しい手順は bbs/worker/SETUP.md を参照してください。
+# ------------------------------------------------------------------
+[[d1_databases]]
+binding = "DB"
+database_name = "tinywand-bbs-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# ------------------------------------------------------------------
+# 公開しても問題ない環境変数
+# ※ 秘密鍵（ADMIN_PASSWORD / ID_SECRET / ADMIN_CAP_KEY）はここに書かず、
+#    Cloudflare ダッシュボードまたは `wrangler secret put` で設定します。
+# ------------------------------------------------------------------
+[vars]
+# フロントエンドを配置するオリジンをカンマ区切りで指定（開発中は * でも可）
+ALLOWED_ORIGINS = "*"
+POST_COOLDOWN_SEC = "10"
+THREAD_COOLDOWN_SEC = "180"
+MAX_RES_PER_THREAD = "1000"
