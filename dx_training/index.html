@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex,nofollow">
   <title>DX能力向上システム｜ログイン・新規登録</title>
-  <link rel="stylesheet" href="./css/style.css?v=20270101b">
+  <link rel="stylesheet" href="./css/style.css?v=20270101c">
 </head>
 <body data-theme="excel" class="page-entry">
   <div class="excel-window entry-window">
@@ -53,6 +53,18 @@
         <div class="entry-content">
           <p id="authStatus" class="form-status" role="status" hidden></p>
           <p id="authError" class="form-error" role="alert" hidden></p>
+
+          <!-- 通信エラー時の再試行パネル -->
+          <div id="retryPanel" class="retry-panel" hidden>
+            <p class="entry-note">
+              サーバーとの通信に失敗しました。ネットワーク接続を確認のうえ、再試行してください。
+            </p>
+            <div class="form-actions">
+              <button id="retryBtn" type="button" class="excel-btn excel-btn-primary">
+                再試行
+              </button>
+            </div>
+          </div>
 
           <!-- 1. ログインパネル -->
           <div id="loginPanel" role="tabpanel" aria-labelledby="tabLogin">
@@ -240,7 +252,10 @@
       logout,
       registerAccount,
       setupProfileForExistingUser,
-    } from "./js/auth.js?v=20270101b";
+    } from "./js/auth.js?v=20270101c";
+
+    const NETWORK_ERROR_TEXT =
+      "通信エラーが発生しました。ネットワーク接続を確認して再度お試しください。";
 
     const dom = {
       authTabs: document.getElementById("authTabs"),
@@ -249,6 +264,8 @@
       loginPanel: document.getElementById("loginPanel"),
       registerPanel: document.getElementById("registerPanel"),
       setupProfilePanel: document.getElementById("setupProfilePanel"),
+      retryPanel: document.getElementById("retryPanel"),
+      retryBtn: document.getElementById("retryBtn"),
       authStatus: document.getElementById("authStatus"),
       authError: document.getElementById("authError"),
       entryStatusBar: document.getElementById("entryStatusBar"),
@@ -312,8 +329,20 @@
       updateKobunNotice(dom.setupDisplayNameInput, dom.setupKobunNotice);
     }
 
+    function showRetryMode(message) {
+      dom.authTabs.hidden = true;
+      dom.loginPanel.hidden = true;
+      dom.registerPanel.hidden = true;
+      dom.setupProfilePanel.hidden = true;
+      dom.retryPanel.hidden = false;
+      showError(message || NETWORK_ERROR_TEXT);
+      dom.entryStatusBar.textContent = "通信エラー";
+      dom.retryBtn.focus();
+    }
+
     function showTab(mode) {
       clearMessages();
+      dom.retryPanel.hidden = true;
       dom.authTabs.hidden = false;
       dom.setupProfilePanel.hidden = true;
 
@@ -336,6 +365,7 @@
 
     async function showSetupProfileMode() {
       clearMessages();
+      dom.retryPanel.hidden = true;
       dom.authTabs.hidden = true;
       dom.loginPanel.hidden = true;
       dom.registerPanel.hidden = true;
@@ -348,6 +378,7 @@
 
     dom.tabLogin.addEventListener("click", () => showTab("login"));
     dom.tabRegister.addEventListener("click", () => showTab("register"));
+    dom.retryBtn.addEventListener("click", () => init());
 
     dom.regDisplayNameInput.addEventListener("input", () => {
       dom.regDisplayNameInput.dataset.edited = "true";
@@ -374,6 +405,10 @@
         );
 
         if (!result.ok) {
+          if (result.retryable) {
+            showRetryMode(result.error);
+            return;
+          }
           showError(result.error);
           dom.entryStatusBar.textContent = "認証エラー";
           return;
@@ -387,6 +422,10 @@
 
         dom.entryStatusBar.textContent = "ログイン完了";
         window.location.replace("./main.html");
+      } catch (err) {
+        console.error("login submit error:", err);
+        showError(NETWORK_ERROR_TEXT);
+        dom.entryStatusBar.textContent = "通信エラー";
       } finally {
         dom.loginSubmitBtn.disabled = false;
       }
@@ -425,9 +464,14 @@
           return;
         }
 
-        showStatus("登録が完了しました。ログイン画面からログインしてください。");
         dom.registerForm.reset();
+        delete dom.regDisplayNameInput.dataset.edited;
         showTab("login");
+        showStatus("登録が完了しました。ログイン画面からログインしてください。");
+      } catch (err) {
+        console.error("register submit error:", err);
+        showError(NETWORK_ERROR_TEXT);
+        dom.entryStatusBar.textContent = "通信エラー";
       } finally {
         dom.registerSubmitBtn.disabled = false;
       }
@@ -458,6 +502,10 @@
 
         dom.entryStatusBar.textContent = "設定完了";
         window.location.replace("./main.html");
+      } catch (err) {
+        console.error("setupProfile submit error:", err);
+        showError(NETWORK_ERROR_TEXT);
+        dom.entryStatusBar.textContent = "通信エラー";
       } finally {
         dom.setupSubmitBtn.disabled = false;
       }
@@ -468,26 +516,35 @@
       showTab("login");
     });
 
-    // 初期状態チェック（すでにログイン済みなら自動振り分け）
+    // 初期状態チェック（すでにログイン済みなら自動振り分け、通信エラー時は再試行画面）
     async function init() {
+      clearMessages();
+      dom.retryBtn.disabled = true;
       dom.entryStatusBar.textContent = "認証状態を確認中...";
+
       try {
-        const { user, profile } = await getSessionAndProfile();
-        if (user && profile) {
+        const status = await getSessionAndProfile();
+        if (status.error) {
+          showRetryMode(status.errorMessage);
+          return;
+        }
+        if (status.user && status.profile) {
           window.location.replace("./main.html");
           return;
         }
-        if (user && !profile) {
+        if (status.user && !status.profile) {
           dom.entryStatusBar.textContent = "初回表示用ネームの設定";
           await showSetupProfileMode();
           return;
         }
+        dom.entryStatusBar.textContent = "準備完了";
+        showTab("login");
       } catch (err) {
         console.error("Session check failed:", err);
+        showRetryMode(NETWORK_ERROR_TEXT);
+      } finally {
+        dom.retryBtn.disabled = false;
       }
-
-      dom.entryStatusBar.textContent = "準備完了";
-      showTab("login");
     }
 
     init();

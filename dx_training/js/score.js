@@ -1,16 +1,15 @@
 /**
  * DX能力向上システム 評価保存・ランキング取得モジュール（Supabase 連携）
- * - 最高評価・前回評価の取得：dx_score_summaries（本人の行のみRLSでSELECT）
- * - 評価記録（全プレイ履歴＋最高・前回更新）：dx_record_score RPC
- * - 上位3名ランキング取得（同点時は先達成優先）：dx_get_top_ranking RPC
+ * - DB内部エラーや英語システムエラーをフロント画面へ一切露出しない
  */
 
-import { supabase } from "./supabase-client.js?v=20270101";
+import { supabase } from "./supabase-client.js?v=20270101c";
+import { sanitizeUserError } from "./auth.js?v=20270101c";
 
 /**
  * ログイン中ユーザーの最高評価・前回評価を取得する
  * @param {string} userId
- * @returns {Promise<{ bestScore: number | null, lastScore: number | null }>}
+ * @returns {Promise<{ ok: boolean, bestScore: number | null, lastScore: number | null }>}
  */
 export async function getUserScoreSummary(userId) {
   try {
@@ -20,17 +19,23 @@ export async function getUserScoreSummary(userId) {
       .eq("user_id", userId)
       .maybeSingle();
 
-    if (error || !data) {
-      return { bestScore: null, lastScore: null };
+    if (error) {
+      console.error("getUserScoreSummary error:", error);
+      return { ok: false, bestScore: null, lastScore: null };
+    }
+
+    if (!data) {
+      return { ok: true, bestScore: null, lastScore: null };
     }
 
     return {
+      ok: true,
       bestScore: typeof data.best_score === "number" ? data.best_score : null,
       lastScore: typeof data.last_score === "number" ? data.last_score : null,
     };
   } catch (err) {
-    console.error("getUserScoreSummary error:", err);
-    return { bestScore: null, lastScore: null };
+    console.error("getUserScoreSummary exception:", err);
+    return { ok: false, bestScore: null, lastScore: null };
   }
 }
 
@@ -59,7 +64,10 @@ export async function saveScore(payload) {
         bestScore: null,
         lastScore: numericScore,
         isNewBest: false,
-        error: error.message || "評価の保存に失敗しました。",
+        error: sanitizeUserError(
+          error.message,
+          "評価の保存に失敗しました。通信状況を確認してください。"
+        ),
       };
     }
 
@@ -77,7 +85,7 @@ export async function saveScore(payload) {
       bestScore: null,
       lastScore: numericScore,
       isNewBest: false,
-      error: "通信エラーにより評価を保存できませんでした。",
+      error: "通信エラーが発生しました。ネットワーク接続を確認してください。",
     };
   }
 }

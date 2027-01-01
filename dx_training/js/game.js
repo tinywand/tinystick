@@ -5,13 +5,13 @@
  * - 選択レベルに応じたモードモジュール（現在 mode1）の起動・制御
  */
 
-import { logout, requireAuthenticatedProfile } from "./auth.js?v=20270101b";
-import { getTopRanking, getUserScoreSummary, saveScore } from "./score.js?v=20270101b";
+import { logout, requireAuthenticatedProfile } from "./auth.js?v=20270101c";
+import { getTopRanking, getUserScoreSummary, saveScore } from "./score.js?v=20270101c";
 import {
   convertVowelRomajiToHiragana,
   createMode1Session,
   detectCapsLockState,
-} from "./models/mode1.js?v=20270101b";
+} from "./models/mode1.js?v=20270101c";
 
 const TOTAL_LEVEL_COUNT = 8;
 const RESTART_COOLDOWN_MS = 5000;
@@ -38,6 +38,7 @@ const dom = {
 
   startBtn: document.getElementById("startBtn"),
   abortBtn: document.getElementById("abortBtn"),
+  retryInitBtn: document.getElementById("retryInitBtn"),
 
   resultPanel: document.getElementById("resultPanel"),
   resultStatus: document.getElementById("resultStatus"),
@@ -55,6 +56,7 @@ let activeLevelConfig = null;
 let activeSession = null;
 let isComposing = false;
 let isSavingScore = false;
+let eventsBound = false;
 let restartCooldownUntilMs = 0;
 
 function formatScore(value) {
@@ -424,11 +426,9 @@ function applyLiveVowelDisplay() {
   }
 }
 
-async function init() {
-  currentUser = await requireAuthenticatedProfile("./index.html");
-  if (!currentUser) return;
-
-  dom.usernameDisplay.textContent = currentUser.displayName;
+function bindGlobalButtonsOnce() {
+  if (eventsBound) return;
+  eventsBound = true;
 
   dom.logoutBtn.addEventListener("click", async () => {
     if (activeSession) activeSession.stop();
@@ -438,32 +438,65 @@ async function init() {
 
   dom.startBtn.addEventListener("click", startActiveLevel);
   dom.abortBtn.addEventListener("click", abortActiveLevel);
+  dom.retryInitBtn.addEventListener("click", () => init());
   bindInputEvents();
+}
 
-  await Promise.all([refreshScoreSummary(), refreshRanking()]);
+async function init() {
+  bindGlobalButtonsOnce();
+
+  dom.retryInitBtn.hidden = true;
+  dom.retryInitBtn.disabled = true;
+  dom.startBtn.disabled = true;
+  dom.statusBarState.textContent = "読み込み中...";
 
   try {
+    const authResult = await requireAuthenticatedProfile("./index.html");
+    if (!authResult.ok) {
+      if (authResult.reason === "network_error") {
+        setFeedback(
+          "error",
+          authResult.error || "通信エラーが発生しました。ネットワーク接続を確認して再試行してください。"
+        );
+        dom.statusBarState.textContent = "通信エラー";
+        dom.retryInitBtn.hidden = false;
+        dom.retryInitBtn.disabled = false;
+      }
+      return;
+    }
+
+    currentUser = authResult.profile;
+    dom.usernameDisplay.textContent = currentUser.displayName;
+
+    await Promise.all([refreshScoreSummary(), refreshRanking()]);
+
     const res = await fetch("./data/levels.json", { cache: "no-store" });
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
     const json = await res.json();
     levelsConfig = Array.isArray(json.levels) ? json.levels : [];
+
+    const level1 = levelsConfig.find((cfg) => cfg.level === 1) || levelsConfig[0];
+    if (!level1) {
+      setFeedback("error", "有効なレベル設定が見つかりません。");
+      dom.statusBarState.textContent = "設定エラー";
+      dom.retryInitBtn.hidden = false;
+      dom.retryInitBtn.disabled = false;
+      return;
+    }
+
+    selectLevel(level1);
   } catch (err) {
-    console.error("Failed to load levels.json", err);
-    setFeedback("error", "レベル設定（levels.json）の読み込みに失敗しました。");
-    dom.startBtn.disabled = true;
-    return;
+    console.error("Failed to initialize main screen:", err);
+    setFeedback(
+      "error",
+      "画面の読み込みに失敗しました。ネットワーク接続を確認して「通信を再試行」を押してください。"
+    );
+    dom.statusBarState.textContent = "通信エラー";
+    dom.retryInitBtn.hidden = false;
+    dom.retryInitBtn.disabled = false;
   }
-
-  const level1 = levelsConfig.find((cfg) => cfg.level === 1) || levelsConfig[0];
-  if (!level1) {
-    setFeedback("error", "有効なレベル設定が見つかりません。");
-    dom.startBtn.disabled = true;
-    return;
-  }
-
-  selectLevel(level1);
 }
 
 init();
