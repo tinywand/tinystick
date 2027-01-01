@@ -1,24 +1,20 @@
 /**
  * DX能力向上システム 全体制御（main.html用）
- * - レベル設定（levels.json）の読み込みとテーマ切替
- * - 開始時に Edge Function（dx-play）から問題・セッションIDを取得
- * - 終了時に回答内容のみをサーバーへ送り、サーバー時計と正解照合で正式採点・保存
- * - 上位3名ランキングおよび最高・前回評価を即時更新
  */
 
-import { logout, requireAuthenticatedProfile } from "./auth.js?v=20270101d";
+import { logout, requireAuthenticatedProfile } from "./auth.js?v=20270101e";
 import {
   abortPlaySession,
   finishPlaySession,
   getTopRanking,
   getUserScoreSummary,
   startPlaySession,
-} from "./score.js?v=20270101d";
+} from "./score.js?v=20270101e";
 import {
   convertVowelRomajiToHiragana,
   createMode1Session,
   detectCapsLockState,
-} from "./models/mode1.js?v=20270101d";
+} from "./models/mode1.js?v=20270101e";
 
 const TOTAL_LEVEL_COUNT = 8;
 const RESTART_COOLDOWN_MS = 5000;
@@ -229,7 +225,12 @@ function selectLevel(levelCfg) {
   resetStageUI(levelCfg);
 }
 
-async function finalizeWithServer({ answers, clientTimeout, localCheatSuspected }) {
+async function finalizeWithServer({
+  answers,
+  clientTimeout,
+  clientElapsedSec,
+  localCheatSuspected,
+}) {
   const sessionId = activeServerSessionId;
   activeServerSessionId = null;
 
@@ -244,9 +245,11 @@ async function finalizeWithServer({ answers, clientTimeout, localCheatSuspected 
     dom.resultPanel.hidden = false;
     dom.resultStatus.textContent = clientTimeout ? "時間切れ" : "検証中";
     dom.resultStatus.dataset.cleared = clientTimeout ? "false" : "true";
-    dom.resultElapsed.textContent = "---";
+    dom.resultElapsed.textContent = Number.isFinite(clientElapsedSec)
+      ? formatSeconds(clientElapsedSec)
+      : "---";
     dom.resultScore.textContent = "---";
-    dom.resultNote.textContent = "サーバー側で結果を検証・保存しています...";
+    dom.resultNote.textContent = "結果を検証・保存しています...";
   }
 
   try {
@@ -254,6 +257,7 @@ async function finalizeWithServer({ answers, clientTimeout, localCheatSuspected 
       sessionId,
       answers,
       clientTimeout,
+      clientElapsedSec,
     });
 
     if (!serverRes.ok) {
@@ -271,7 +275,6 @@ async function finalizeWithServer({ answers, clientTimeout, localCheatSuspected 
     }
 
     if (serverRes.status === "cheat") {
-      // サーバー時計で3秒未満チート検知（ログ記録済み・評価保存なし）
       window.location.replace("./penalty.html");
       return;
     }
@@ -294,7 +297,7 @@ async function finalizeWithServer({ answers, clientTimeout, localCheatSuspected 
     if (cleared) {
       setFeedback("success", "全問正解です。演習を完了しました。");
       const bestNote = serverRes.isNewBest ? " / 最高評価を更新しました。" : "";
-      dom.resultNote.textContent = `計算対象秒数：${serverRes.flooredSec}秒（小数点以下切り捨て・サーバー計測）${bestNote}`;
+      dom.resultNote.textContent = `計算対象秒数：${serverRes.flooredSec}秒（小数点以下切り捨て）${bestNote}`;
     } else {
       setFeedback("timeout", "時間切れです。入力を終了します。");
       dom.resultNote.textContent = "制限時間（40.00秒）を超過したため評価は0点です。";
@@ -339,7 +342,7 @@ async function startActiveLevel() {
   dom.abortBtn.disabled = true;
   dom.answerInput.disabled = true;
   dom.statusBarState.textContent = "開始準備中...";
-  setFeedback("idle", "サーバーから出題データを取得しています...");
+  setFeedback("idle", "出題データを取得しています...");
 
   const started = await startPlaySession(activeLevelConfig.level);
   isBusy = false;
@@ -395,10 +398,10 @@ async function startActiveLevel() {
       dom.remainingTimeDisplay.textContent = formatSeconds(remainingSec);
     },
     async onCheatDetected(info) {
-      // 3秒未満の疑いでもサーバー時計で最終判定＆監査ログ記録を行う
       await finalizeWithServer({
         answers: info.answers,
         clientTimeout: false,
+        clientElapsedSec: info.elapsedSec,
         localCheatSuspected: true,
       });
     },
@@ -406,6 +409,7 @@ async function startActiveLevel() {
       await finalizeWithServer({
         answers: result.answers,
         clientTimeout: !result.cleared,
+        clientElapsedSec: result.elapsedSec,
         localCheatSuspected: false,
       });
     },

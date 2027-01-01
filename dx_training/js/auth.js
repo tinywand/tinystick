@@ -1,12 +1,8 @@
 /**
- * DX能力向上システム 認証・プロフィール管理モジュール（Supabase 連携）
- * - ログインはサーバー側2秒遅延＋IP監査ログつきの Edge Function（dx-login）経由で実行
- * - 新規登録はサーバー側2秒遅延＋IP単位10回/3日間ブロックつきの Edge Function（dx-register）経由で実行
- * - DB内部エラーや英語システムエラーをフロント画面へ一切露出しない
- * - 通信エラーとプロフィール未登録を厳密に区別し、再試行を可能にする
+ * DX能力向上システム 認証・プロフィール管理モジュール
  */
 
-import { supabase } from "./supabase-client.js?v=20270101d";
+import { supabase } from "./supabase-client.js?v=20270101e";
 
 const LOGIN_ID_PATTERN = /^[a-z0-9]{4,24}$/;
 const MIN_PASSWORD_LENGTH = 8;

@@ -1,12 +1,9 @@
 /**
- * DX能力向上システム サーバー検証セッション・評価・ランキング取得モジュール
- * - 演習開始・終了・採点はすべて Edge Function（dx-play）経由でサーバー側が実施
- * - クライアントからの直接スコア送信（dx_record_score）はDB側で権限剥奪済み
- * - DB内部エラーや英語システムエラーをフロント画面へ一切露出しない
+ * DX能力向上システム 演習セッション・評価・ランキング取得モジュール
  */
 
-import { supabase } from "./supabase-client.js?v=20270101d";
-import { sanitizeUserError } from "./auth.js?v=20270101d";
+import { supabase } from "./supabase-client.js?v=20270101e";
+import { sanitizeUserError } from "./auth.js?v=20270101e";
 
 const NETWORK_ERROR_MESSAGE =
   "通信エラーが発生しました。ネットワーク接続を確認して再度お試しください。";
@@ -56,7 +53,7 @@ export async function startPlaySession(level) {
     });
 
     if (error || !data?.success || !data?.sessionId || !Array.isArray(data?.questions)) {
-      if (error) console.error("dx-play start error:", error);
+      if (error) console.error("play start error:", error);
       const msg = await extractFunctionError(
         data,
         error,
@@ -78,8 +75,8 @@ export async function startPlaySession(level) {
 }
 
 /**
- * 演習終了時に回答内容のみをサーバーへ送り、サーバー時計と正解照合で正式採点・保存する
- * @param {{ sessionId: string, answers: string[], clientTimeout: boolean }} payload
+ * 演習終了時に回答内容と画面計測時間をサーバーへ送り、検証・保存する
+ * @param {{ sessionId: string, answers: string[], clientTimeout: boolean, clientElapsedSec?: number }} payload
  * @returns {Promise<{
  *   ok: boolean,
  *   status?: "cleared" | "timeout" | "cheat",
@@ -92,7 +89,16 @@ export async function startPlaySession(level) {
  *   error?: string
  * }>}
  */
-export async function finishPlaySession({ sessionId, answers, clientTimeout }) {
+export async function finishPlaySession({
+  sessionId,
+  answers,
+  clientTimeout,
+  clientElapsedSec,
+}) {
+  const numericClientElapsed = Number.isFinite(clientElapsedSec)
+    ? Math.max(0, Number(clientElapsedSec.toFixed(2)))
+    : null;
+
   try {
     const { data, error } = await supabase.functions.invoke("dx-play", {
       body: {
@@ -100,11 +106,12 @@ export async function finishPlaySession({ sessionId, answers, clientTimeout }) {
         sessionId,
         answers: Array.isArray(answers) ? answers : [],
         clientTimeout: Boolean(clientTimeout),
+        clientElapsedSec: numericClientElapsed,
       },
     });
 
     if (error || !data?.success) {
-      if (error) console.error("dx-play finish error:", error);
+      if (error) console.error("play finish error:", error);
       const msg = await extractFunctionError(
         data,
         error,
