@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex,nofollow">
   <title>警告｜セキュリティ異常検知</title>
-  <link rel="stylesheet" href="./css/style.css?v=20270101f">
+  <link rel="stylesheet" href="./css/style.css?v=20270101g">
 </head>
 <body class="page-penalty">
   <main class="penalty-screen" role="alertdialog" aria-labelledby="penaltyTitle" aria-describedby="penaltyDesc">
@@ -29,7 +29,7 @@
         </div>
       </div>
 
-      <pre id="penaltyLog" class="penalty-log" aria-live="off">[SYSTEM] 入力速度異常を検知しました（3.00秒未満）。
+      <pre id="penaltyLog" class="penalty-log" aria-live="off">[SYSTEM] 入力速度異常を検知しました。
 [SYSTEM] セキュリティプロトコルを起動しています...</pre>
 
       <section id="completeBox" class="penalty-complete" hidden>
@@ -51,6 +51,12 @@
       const logEl = document.getElementById("penaltyLog");
       const completeBox = document.getElementById("completeBox");
       const yesBtn = document.getElementById("vowYesBtn");
+
+      const params = new URLSearchParams(window.location.search);
+      const rawSec = Number(params.get("sec"));
+      const thresholdSec =
+        Number.isFinite(rawSec) && rawSec >= 1 && rawSec <= 60 ? rawSec : 3;
+      logEl.textContent = `[SYSTEM] 入力速度異常を検知しました（${thresholdSec.toFixed(2)}秒未満）。\n[SYSTEM] セキュリティプロトコルを起動しています...`;
 
       const logMilestones = [
         { pct: 15, text: "[SYSTEM] ローカル構成領域をロックしました。" },

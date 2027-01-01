@@ -25,7 +25,7 @@ const ROMAJI_TABLE = {
   tsu: "つ",   tsa: "つぁ", tsi: "つぃ", tse: "つぇ", tso: "つぉ",
   tha: "てゃ", thi: "てぃ", thu: "てゅ", the: "てぇ", tho: "てょ",
   dya: "ぢゃ", dyi: "ぢぃ", dyu: "ぢゅ", dye: "ぢぇ", dyo: "ぢょ",
-  dha: "でゃ", dhi: "でぃ", dhu: "でゅ", dhe: "でぇ", dho: "でょ",
+  dha: "でゃ", dhi: "でぃ", dhu: "でゅ", dhe: "でぇ", dho: "でょ", dzu: "づ",
   nya: "にゃ", nyi: "にぃ", nyu: "にゅ", nye: "にぇ", nyo: "にょ",
   hya: "ひゃ", hyi: "ひぃ", hyu: "ひゅ", hye: "ひぇ", hyo: "ひょ",
   bya: "びゃ", byi: "びぃ", byu: "びゅ", bye: "びぇ", byo: "びょ",
@@ -112,7 +112,7 @@ export function convertRomajiToHiragana(text, options = {}) {
     }
     if (matched) continue;
 
-    // 促音：同じ子音の連続（kk, ss, tt 等）および tch（例: netchuushou）
+    // 促音：同じ子音の連続（kk, ss, tt 等）および tch / tcy（例: netchuushou, netcyuusyou）
     if (i + 1 < lower.length) {
       const next = lower[i + 1];
       if (DOUBLE_CONSONANT_SET.has(ch) && ch === next) {
@@ -120,10 +120,13 @@ export function convertRomajiToHiragana(text, options = {}) {
         i += 1;
         continue;
       }
-      if (ch === "t" && lower.slice(i + 1, i + 3) === "ch") {
-        out += "っ";
-        i += 1;
-        continue;
+      if (ch === "t") {
+        const nextTwo = lower.slice(i + 1, i + 3);
+        if (nextTwo === "ch" || nextTwo === "cy") {
+          out += "っ";
+          i += 1;
+          continue;
+        }
       }
     }
 

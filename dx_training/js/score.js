@@ -2,8 +2,8 @@
  * DX能力向上システム 演習セッション・評価・ランキング取得モジュール
  */
 
-import { supabase } from "./supabase-client.js?v=20270101f";
-import { sanitizeUserError } from "./auth.js?v=20270101f";
+import { supabase } from "./supabase-client.js?v=20270101g";
+import { sanitizeUserError } from "./auth.js?v=20270101g";
 
 const NETWORK_ERROR_MESSAGE =
   "通信エラーが発生しました。ネットワーク接続を確認して再度お試しください。";

@@ -2,7 +2,7 @@
  * DX能力向上システム 全体制御（main.html用）
  */
 
-import { logout, requireAuthenticatedProfile } from "./auth.js?v=20270101f";
+import { logout, requireAuthenticatedProfile } from "./auth.js?v=20270101g";
 import {
   abortPlaySession,
   finishPlaySession,
@@ -11,16 +11,16 @@ import {
   getUserScoreSummary,
   getWorldRanking,
   startPlaySession,
-} from "./score.js?v=20270101f";
+} from "./score.js?v=20270101g";
 import {
   convertVowelRomajiToHiragana,
   createMode1Session,
   detectCapsLockState,
-} from "./models/model1.js?v=20270101f";
+} from "./models/model1.js?v=20270101g";
 import {
   convertRomajiToHiragana,
   createModel2Session,
-} from "./models/model2.js?v=20270101f";
+} from "./models/model2.js?v=20270101g";
 
 const TOTAL_LEVEL_COUNT = 8;
 const RANKING_LIMIT = 5;
@@ -387,6 +387,8 @@ async function finalizeWithServer({
   const sessionId = activeServerSessionId;
   activeServerSessionId = null;
   const levelCfg = activeLevelConfig;
+  const cheatThresholdSec = Number(levelCfg?.cheatThresholdSec ?? (levelCfg?.level === 1 ? 3 : 5));
+  const penaltyUrl = `./penalty.html?sec=${encodeURIComponent(String(cheatThresholdSec))}`;
   const nextLvCfg = getLevelConfig(levelCfg.level + 1);
   const wasNextUnlocked = nextLvCfg ? isLevelUnlocked(nextLvCfg) : true;
 
@@ -418,7 +420,7 @@ async function finalizeWithServer({
 
     if (!serverRes.ok) {
       if (localCheatSuspected) {
-        window.location.replace("./penalty.html");
+        window.location.replace(penaltyUrl);
         return;
       }
       dom.resultPanel.hidden = false;
@@ -431,7 +433,7 @@ async function finalizeWithServer({
     }
 
     if (serverRes.status === "cheat") {
-      window.location.replace("./penalty.html");
+      window.location.replace(penaltyUrl);
       return;
     }
 
@@ -511,7 +513,7 @@ async function finalizeWithServer({
   } catch (err) {
     console.error("finalizeWithServer error:", err);
     if (localCheatSuspected) {
-      window.location.replace("./penalty.html");
+      window.location.replace(penaltyUrl);
       return;
     }
     dom.resultPanel.hidden = false;
