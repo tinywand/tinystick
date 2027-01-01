@@ -153,7 +153,8 @@ function renderLevelList() {
         selectLevel(cfg);
       });
     } else {
-      button.textContent = `レベル${lv}（準備中）`;
+      button.textContent = `レベル${lv}`;
+      button.title = `レベル${lv}（準備中）`;
       button.disabled = true;
       button.classList.add("is-locked");
     }

@@ -28,10 +28,110 @@
       <div class="formula-content" id="formulaText">=DX_TRAINING()</div>
     </div>
 
-    <!-- シート本体 -->
+    <!-- シート本体（左：メイン演習エリア、右端：評価・ランキング・操作手順） -->
     <main class="workbook-grid">
-      <!-- 左側：評価・ランキング・操作手順 -->
-      <aside class="sidebar-sheets">
+      <!-- 左側：メイン演習シート -->
+      <section class="main-sheet" aria-label="演習エリア">
+        <!-- 計時・進捗サマリー -->
+        <div class="metrics-grid">
+          <div class="metric-cell">
+            <span class="metric-label">残り時間</span>
+            <output id="remainingTimeDisplay" class="metric-value metric-time">40.00 秒</output>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">経過時間</span>
+            <output id="elapsedTimeDisplay" class="metric-value">0.00 秒</output>
+          </div>
+          <div class="metric-cell metric-wide">
+            <span class="metric-label">進捗</span>
+            <output id="progressText" class="metric-value metric-progress">待機中</output>
+          </div>
+        </div>
+
+        <!-- 文字数ステップ表示 -->
+        <div class="step-strip" id="progressCells" aria-label="文字数進捗"></div>
+
+        <!-- CapsLock 警告バー -->
+        <div id="capsLockWarning" class="capslock-warning" role="alert" hidden>
+          ⚠ CapsLockがオンになっています（大文字でも入力できますが、不要な場合は解除してください）
+        </div>
+
+        <!-- 出題・入力エリア -->
+        <div class="exercise-box">
+          <div class="exercise-row exercise-row-question">
+            <div class="row-index" aria-hidden="true">1</div>
+            <div class="row-label">出題</div>
+            <div id="questionDisplay" class="question-cell is-placeholder" aria-live="polite">
+              「演習開始」を押すと出題されます
+            </div>
+          </div>
+
+          <div class="exercise-row exercise-row-input">
+            <div class="row-index" aria-hidden="true">2</div>
+            <div class="row-label"><label for="answerInput">入力</label></div>
+            <div class="input-cell">
+              <input
+                id="answerInput"
+                type="text"
+                class="excel-input answer-input"
+                autocomplete="off"
+                autocapitalize="off"
+                autocorrect="off"
+                spellcheck="false"
+                placeholder="ここに入力して Enter で確定"
+                disabled
+              >
+            </div>
+          </div>
+
+          <div class="exercise-row exercise-row-feedback">
+            <div class="row-index" aria-hidden="true">3</div>
+            <div class="row-label">判定</div>
+            <div id="feedbackDisplay" class="feedback-cell" data-type="idle" aria-live="polite">
+              母音（a / i / u / e / o）を入力し、Enterキーで確定します。
+            </div>
+          </div>
+        </div>
+
+        <!-- 操作ボタン行 -->
+        <div class="control-bar">
+          <button id="startBtn" type="button" class="excel-btn excel-btn-primary">演習開始</button>
+          <button id="abortBtn" type="button" class="excel-btn" disabled>中断してリセット</button>
+        </div>
+
+        <!-- 結果表示 -->
+        <section id="resultPanel" class="result-panel" aria-live="polite" hidden>
+          <div class="sheet-card-header">
+            <span class="cell-ref">RESULT</span>
+            <h2>演習結果</h2>
+          </div>
+          <table class="excel-table result-table">
+            <tbody>
+              <tr>
+                <th scope="row">結果</th>
+                <td id="resultStatus" class="result-status-cell">---</td>
+                <th scope="row">経過時間</th>
+                <td id="resultElapsed" class="num-cell">---</td>
+                <th scope="row">今回の評価</th>
+                <td id="resultScore" class="num-cell result-score-cell">---</td>
+              </tr>
+              <tr>
+                <th scope="row">備考</th>
+                <td id="resultNote" colspan="5">---</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- 下部シートタブ風レベル一覧 -->
+        <nav class="sheet-tabs-bar" aria-label="レベル選択">
+          <span class="sheet-tabs-label">シート：</span>
+          <div id="levelList" class="level-tab-list"></div>
+        </nav>
+      </section>
+
+      <!-- 右端：評価・ランキング・操作手順 -->
+      <aside class="sidebar-sheets" aria-label="評価と操作手順">
         <section class="sheet-card" aria-labelledby="scoreSummaryHeading">
           <div class="sheet-card-header">
             <span class="cell-ref">A1:B3</span>
@@ -49,7 +149,7 @@
               </tr>
             </tbody>
           </table>
-          <p class="sheet-footnote">※現在は端末内ブラウザに一時保存しています。</p>
+          <p class="sheet-footnote">※現在は端末内ブラウザに一時保存</p>
         </section>
 
         <section class="sheet-card" aria-labelledby="rankingHeading">
@@ -79,124 +179,13 @@
             <h2 id="guideHeading">操作手順（レベル1）</h2>
           </div>
           <ul class="guide-list">
-            <li>母音（a・i・u・e・o）を入力すると、入力欄にひらがなで表示されます。</li>
-            <li>入力後に <strong>Enter</strong> キーで回答を確定します。</li>
-            <li>打ち間違えた場合は <strong>Backspace</strong> で修正できます。</li>
-            <li>不正解の場合は同じ問題を再挑戦します。</li>
-            <li>2文字から8文字まで正解すると完了です（制限時間40秒）。</li>
+            <li>a・i・u・e・o入力でひらがな表示</li>
+            <li><strong>Enter</strong>で回答確定／<strong>Backspace</strong>で修正</li>
+            <li>不正解は同じ問題を再挑戦</li>
+            <li>2〜8文字すべて正解で完了（40秒）</li>
           </ul>
         </section>
       </aside>
-
-      <!-- 右側：メイン演習シート -->
-      <section class="main-sheet" aria-label="演習エリア">
-        <!-- 列見出し風ヘッダー -->
-        <div class="col-headers" aria-hidden="true">
-          <span>A</span>
-          <span>B</span>
-          <span>C</span>
-          <span>D</span>
-        </div>
-
-        <!-- 計時・進捗サマリー -->
-        <div class="metrics-grid">
-          <div class="metric-cell">
-            <span class="metric-label">残り時間</span>
-            <output id="remainingTimeDisplay" class="metric-value metric-time">40.00 秒</output>
-          </div>
-          <div class="metric-cell">
-            <span class="metric-label">経過時間</span>
-            <output id="elapsedTimeDisplay" class="metric-value">0.00 秒</output>
-          </div>
-          <div class="metric-cell metric-wide">
-            <span class="metric-label">進捗</span>
-            <output id="progressText" class="metric-value metric-progress">待機中</output>
-          </div>
-        </div>
-
-        <!-- 文字数ステップ表示 -->
-        <div class="step-strip" id="progressCells" aria-label="文字数進捗"></div>
-
-        <!-- CapsLock 警告バー -->
-        <div id="capsLockWarning" class="capslock-warning" role="alert" hidden>
-          ⚠ CapsLockがオンになっています（このまま大文字でも入力できますが、不要な場合は解除してください）
-        </div>
-
-        <!-- 出題・入力エリア -->
-        <div class="exercise-box">
-          <div class="exercise-row">
-            <div class="row-index" aria-hidden="true">1</div>
-            <div class="row-label">出題</div>
-            <div id="questionDisplay" class="question-cell is-placeholder" aria-live="polite">
-              「演習開始」を押すと出題されます
-            </div>
-          </div>
-
-          <div class="exercise-row">
-            <div class="row-index" aria-hidden="true">2</div>
-            <div class="row-label"><label for="answerInput">入力</label></div>
-            <div class="input-cell">
-              <input
-                id="answerInput"
-                type="text"
-                class="excel-input answer-input"
-                autocomplete="off"
-                autocapitalize="off"
-                autocorrect="off"
-                spellcheck="false"
-                placeholder="ここに入力して Enter で確定"
-                disabled
-              >
-            </div>
-          </div>
-
-          <div class="exercise-row">
-            <div class="row-index" aria-hidden="true">3</div>
-            <div class="row-label">判定</div>
-            <div id="feedbackDisplay" class="feedback-cell" data-type="idle" aria-live="polite">
-              母音（a / i / u / e / o）を入力し、Enterキーで確定します。
-            </div>
-          </div>
-        </div>
-
-        <!-- 操作ボタン行 -->
-        <div class="control-bar">
-          <button id="startBtn" type="button" class="excel-btn excel-btn-primary">演習開始</button>
-          <button id="abortBtn" type="button" class="excel-btn" disabled>中断してリセット</button>
-        </div>
-
-        <!-- 結果表示 -->
-        <section id="resultPanel" class="result-panel" aria-live="polite" hidden>
-          <div class="sheet-card-header">
-            <span class="cell-ref">RESULT</span>
-            <h2>演習結果</h2>
-          </div>
-          <table class="excel-table result-table">
-            <tbody>
-              <tr>
-                <th scope="row">結果</th>
-                <td id="resultStatus" class="result-status-cell">---</td>
-                <th scope="row">経過時間</th>
-                <td id="resultElapsed" class="num-cell">---</td>
-              </tr>
-              <tr>
-                <th scope="row">今回の評価</th>
-                <td id="resultScore" class="num-cell result-score-cell" colspan="3">---</td>
-              </tr>
-              <tr>
-                <th scope="row">備考</th>
-                <td id="resultNote" colspan="3">---</td>
-              </tr>
-            </tbody>
-          </table>
-        </section>
-
-        <!-- 下部シートタブ風レベル一覧 -->
-        <nav class="sheet-tabs-bar" aria-label="レベル選択">
-          <span class="sheet-tabs-label">シート：</span>
-          <div id="levelList" class="level-tab-list"></div>
-        </nav>
-      </section>
     </main>
 
     <!-- Excel風ステータスバー -->
