@@ -63,6 +63,14 @@ const dom = {
 
   statusBarState: document.getElementById("statusBarState"),
   statusBarDetail: document.getElementById("statusBarDetail"),
+
+  levelClearModal: document.getElementById("levelClearModal"),
+  levelClearCard: document.getElementById("levelClearCard"),
+  confettiCanvas: document.getElementById("confettiCanvas"),
+  levelClearScoreInfo: document.getElementById("levelClearScoreInfo"),
+  clearYesBtn: document.getElementById("clearYesBtn"),
+  clearNoBtn: document.getElementById("clearNoBtn"),
+  clearAeBtn: document.getElementById("clearAeBtn"),
 };
 
 let currentUser = null;
@@ -72,11 +80,183 @@ let activeSession = null;
 let activeServerSessionId = null;
 let userLevelBestMap = {};
 let userClearedLevels = new Set();
+let aeLockMap = {};
+let activeAeChallenge = null;
+let pendingClearPopup = null;
+let confettiRafId = null;
 let model2StepResults = [];
 let isComposing = false;
 let isBusy = false;
 let eventsBound = false;
 let restartCooldownUntilMs = 0;
+
+const CONFETTI_DURATION_MS = 1000;
+const CONFETTI_COLORS = ["#217346", "#e6b422", "#e04f5f", "#2b7de9", "#ff8c42", "#8e44ad"];
+
+function getAeLockStorageKey() {
+  return currentUser?.userId ? `dx_training_ae_locks_v1:${currentUser.userId}` : null;
+}
+
+function loadAeLocks() {
+  aeLockMap = {};
+  const key = getAeLockStorageKey();
+  if (!key) return;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") {
+      for (const [lvKey, scoreVal] of Object.entries(parsed)) {
+        const lv = Number(lvKey);
+        const sc = Number(scoreVal);
+        if (Number.isInteger(lv) && lv >= 1 && Number.isFinite(sc) && sc >= 0) {
+          aeLockMap[lv] = sc;
+        }
+      }
+    }
+  } catch {
+    aeLockMap = {};
+  }
+}
+
+function saveAeLocks() {
+  const key = getAeLockStorageKey();
+  if (!key) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(aeLockMap));
+  } catch {
+    // ストレージ無効環境でも継続動作
+  }
+}
+
+function pruneStaleAeLocks() {
+  let changed = false;
+  for (const lvKey of Object.keys(aeLockMap)) {
+    const lv = Number(lvKey);
+    if (typeof userLevelBestMap[lv] !== "number") {
+      delete aeLockMap[lv];
+      changed = true;
+    }
+  }
+  if (changed) saveAeLocks();
+}
+
+function setAbortBtnNormal(enabled) {
+  dom.abortBtn.textContent = "中断してリセット";
+  dom.abortBtn.disabled = !enabled;
+  dom.abortBtn.classList.remove("is-ae-blocked");
+  dom.abortBtn.removeAttribute("aria-disabled");
+}
+
+function setAbortBtnAeLocked() {
+  dom.abortBtn.textContent = "中断してリセット";
+  dom.abortBtn.disabled = false;
+  dom.abortBtn.classList.add("is-ae-blocked");
+  dom.abortBtn.setAttribute("aria-disabled", "true");
+}
+
+function stopPopupConfetti() {
+  if (confettiRafId !== null) {
+    window.cancelAnimationFrame(confettiRafId);
+    confettiRafId = null;
+  }
+  if (dom.confettiCanvas) {
+    const ctx = dom.confettiCanvas.getContext("2d");
+    if (ctx) {
+      ctx.clearRect(0, 0, dom.confettiCanvas.width, dom.confettiCanvas.height);
+    }
+  }
+}
+
+function playPopupConfetti() {
+  stopPopupConfetti();
+  const canvas = dom.confettiCanvas;
+  const card = dom.levelClearCard;
+  if (!canvas || !card) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const rect = card.getBoundingClientRect();
+  const width = Math.max(240, Math.round(rect.width));
+  const height = Math.max(160, Math.round(rect.height));
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  canvas.width = Math.round(width * dpr);
+  canvas.height = Math.round(height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const particles = Array.from({ length: 48 }, () => ({
+    x: Math.random() * width,
+    y: -12 - Math.random() * (height * 0.45),
+    vx: (Math.random() - 0.5) * 90,
+    vy: 110 + Math.random() * 140,
+    w: 5 + Math.random() * 5,
+    h: 3 + Math.random() * 4,
+    angle: Math.random() * Math.PI * 2,
+    spin: (Math.random() - 0.5) * 10,
+    color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+  }));
+
+  const startMs = performance.now();
+  let lastMs = startMs;
+
+  function step(nowMs) {
+    const elapsed = nowMs - startMs;
+    const dt = Math.min(0.05, (nowMs - lastMs) / 1000);
+    lastMs = nowMs;
+
+    ctx.clearRect(0, 0, width, height);
+
+    if (elapsed >= CONFETTI_DURATION_MS) {
+      confettiRafId = null;
+      return;
+    }
+
+    const fadeStart = CONFETTI_DURATION_MS * 0.72;
+    const alpha =
+      elapsed > fadeStart
+        ? Math.max(0, 1 - (elapsed - fadeStart) / (CONFETTI_DURATION_MS - fadeStart))
+        : 1;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    for (const p of particles) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 120 * dt;
+      p.angle += p.spin * dt;
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    confettiRafId = window.requestAnimationFrame(step);
+  }
+
+  confettiRafId = window.requestAnimationFrame(step);
+}
+
+function closeLevelClearModal() {
+  stopPopupConfetti();
+  pendingClearPopup = null;
+  if (dom.levelClearModal) {
+    dom.levelClearModal.hidden = true;
+  }
+}
+
+function openLevelClearModal({ currentLevelCfg, nextLevelCfg, score }) {
+  if (!dom.levelClearModal || !nextLevelCfg) return;
+  pendingClearPopup = { currentLevelCfg, nextLevelCfg, score };
+  dom.levelClearScoreInfo.textContent = `${formatLevelTitle(currentLevelCfg)}：${score} 点`;
+  dom.levelClearModal.hidden = false;
+  dom.levelClearCard.focus();
+  playPopupConfetti();
+}
 
 function formatScore(value) {
   return typeof value === "number" ? `${value} 点` : "---";
@@ -111,6 +291,9 @@ function isLevelUnlocked(levelCfg) {
   if (!levelCfg) return false;
   if (levelCfg.unlockedByDefault || levelCfg.level === 1) return true;
   const prevLv = levelCfg.level - 1;
+  if (typeof aeLockMap[prevLv] === "number") {
+    return false;
+  }
   if (userClearedLevels.has(prevLv)) return true;
   const prevCfg = getLevelConfig(prevLv);
   const prevBest = userLevelBestMap[prevLv];
@@ -313,9 +496,14 @@ function renderLevelList() {
         });
       } else {
         const prevCfg = getLevelConfig(lv - 1);
-        const needScore = prevCfg ? prevCfg.unlockScore : 80;
+        const aeLockedScore = aeLockMap[lv - 1];
         button.textContent = `🔒 レベル${lv}`;
-        button.title = `レベル${lv - 1}で${needScore}点以上獲得すると解放されます`;
+        if (typeof aeLockedScore === "number") {
+          button.title = `あえ？によりロック中：レベル${lv - 1}で前回（${aeLockedScore}点）を超える（${aeLockedScore + 1}点以上）と解除`;
+        } else {
+          const needScore = prevCfg ? prevCfg.unlockScore : 40;
+          button.title = `レベル${lv - 1}で${needScore}点以上獲得すると解放されます`;
+        }
         button.disabled = true;
         button.classList.add("is-locked");
       }
@@ -356,7 +544,7 @@ function resetStageUI(levelCfg) {
   dom.answerInput.disabled = true;
   dom.startBtn.disabled = false;
   dom.startBtn.textContent = "演習開始（Enter）";
-  dom.abortBtn.disabled = true;
+  setAbortBtnNormal(false);
   dom.resultPanel.hidden = true;
 
   renderGuide(levelCfg);
@@ -365,6 +553,8 @@ function resetStageUI(levelCfg) {
 }
 
 async function selectLevel(levelCfg) {
+  closeLevelClearModal();
+  activeAeChallenge = null;
   if (activeSession) {
     activeSession.stop();
     activeSession = null;
@@ -387,6 +577,10 @@ async function finalizeWithServer({
   const sessionId = activeServerSessionId;
   activeServerSessionId = null;
   const levelCfg = activeLevelConfig;
+  const aeChallenge = activeAeChallenge;
+  activeAeChallenge = null;
+  setAbortBtnNormal(false);
+
   const cheatThresholdSec = Number(levelCfg?.cheatThresholdSec ?? (levelCfg?.level === 1 ? 3 : 5));
   const penaltyUrl = `./penalty.html?sec=${encodeURIComponent(String(cheatThresholdSec))}`;
   const nextLvCfg = getLevelConfig(levelCfg.level + 1);
@@ -397,7 +591,6 @@ async function finalizeWithServer({
   dom.answerInput.disabled = true;
   dom.startBtn.disabled = true;
   dom.startBtn.textContent = "評価を検証・保存中...";
-  dom.abortBtn.disabled = true;
 
   if (!localCheatSuspected) {
     dom.resultPanel.hidden = false;
@@ -443,11 +636,49 @@ async function finalizeWithServer({
       refreshWorldRanking(),
       refreshLevelRanking(levelCfg.level),
     ]);
+
+    // あえ？強制挑戦・ロック解除の判定（前回のそのレベルの点数を超えたらクリア／解除）
+    let aeNote = "";
+    let aeFailedThisRun = false;
+    if (aeChallenge && aeChallenge.level === levelCfg.level) {
+      if (serverRes.score > aeChallenge.targetScore) {
+        if (typeof aeLockMap[levelCfg.level] === "number") {
+          delete aeLockMap[levelCfg.level];
+          saveAeLocks();
+        }
+        aeNote = ` / ★ あえ？突破！（前回 ${aeChallenge.targetScore}点超え）`;
+      } else {
+        aeFailedThisRun = true;
+        if (nextLvCfg) {
+          aeLockMap[levelCfg.level] = serverRes.score;
+          saveAeLocks();
+          aeNote = ` / あえ？失敗（前回 ${aeChallenge.targetScore}点を超えず）：レベル${nextLvCfg.level}がロックされました（次回 ${serverRes.score + 1}点以上で解除）`;
+        } else {
+          aeNote = ` / あえ？失敗（前回 ${aeChallenge.targetScore}点を超えず）`;
+        }
+      }
+    } else if (typeof aeLockMap[levelCfg.level] === "number") {
+      const prevLockedScore = aeLockMap[levelCfg.level];
+      if (serverRes.score > prevLockedScore) {
+        delete aeLockMap[levelCfg.level];
+        saveAeLocks();
+        if (nextLvCfg) {
+          aeNote = ` / ★ 前回（${prevLockedScore}点）を超えてレベル${nextLvCfg.level}のロックが解除されました！`;
+        }
+      } else {
+        aeLockMap[levelCfg.level] = serverRes.score;
+        saveAeLocks();
+        if (nextLvCfg) {
+          aeNote = ` / レベル${nextLvCfg.level}ロック継続中（次回 ${serverRes.score + 1}点以上で解除）`;
+        }
+      }
+    }
+
     renderLevelList();
 
     const isNowNextUnlocked = nextLvCfg ? isLevelUnlocked(nextLvCfg) : false;
     const newlyUnlockedMsg =
-      !wasNextUnlocked && isNowNextUnlocked
+      !wasNextUnlocked && isNowNextUnlocked && !aeNote.includes("ロックが解除されました")
         ? ` / ★ レベル${nextLvCfg.level}が解放されました！`
         : "";
 
@@ -463,10 +694,13 @@ async function finalizeWithServer({
     );
     dom.statusBarDetail.textContent = `評価 ${serverRes.score} 点`;
 
+    let didClearLevel = false;
+
     if (levelCfg.model === "model1") {
       const m1Timeout = serverRes.status === "timeout";
       const m1Cleared =
         !m1Timeout && (serverRes.clearedForUnlock || serverRes.score >= Number(levelCfg.unlockScore ?? 40));
+      didClearLevel = m1Cleared;
       const m1StatusLabel = m1Timeout ? "時間切れ" : m1Cleared ? "クリア" : "基準未達";
       dom.resultStatus.textContent = m1StatusLabel;
       dom.resultStatus.dataset.cleared = m1Cleared ? "true" : "false";
@@ -474,15 +708,16 @@ async function finalizeWithServer({
 
       if (m1Cleared) {
         setFeedback("success", "全問正解・クリア基準達成です。演習を完了しました。");
-        dom.resultNote.textContent = `計算対象秒数：${serverRes.flooredSec}秒（小数点以下切り捨て）${bestNote}${newlyUnlockedMsg}`;
+        dom.resultNote.textContent = `計算対象秒数：${serverRes.flooredSec}秒（小数点以下切り捨て）${bestNote}${newlyUnlockedMsg}${aeNote}`;
       } else if (!m1Timeout) {
         setFeedback("error", `完走しましたが、クリア基準（${levelCfg.unlockScore}点以上）に届きませんでした。`);
-        dom.resultNote.textContent = `計算対象秒数：${serverRes.flooredSec}秒 / クリア基準 ${levelCfg.unlockScore}点未満${bestNote}`;
+        dom.resultNote.textContent = `計算対象秒数：${serverRes.flooredSec}秒 / クリア基準 ${levelCfg.unlockScore}点未満${bestNote}${aeNote}`;
       } else {
         setFeedback("timeout", "時間切れです。入力を終了します。");
-        dom.resultNote.textContent = "制限時間（40.00秒）を超過したため評価は0点です。";
+        dom.resultNote.textContent = `制限時間（40.00秒）を超過したため評価は0点です。${aeNote}`;
       }
     } else {
+      didClearLevel = cleared;
       const isTimeout = serverRes.status === "timeout";
       const statusLabel = isTimeout
         ? cleared
@@ -514,7 +749,16 @@ async function finalizeWithServer({
       }
 
       setFeedback(cleared ? "success" : "error", cleared ? "演習を完了しました。" : "演習が終了しました。");
-      dom.resultNote.textContent = `${detailParts.join(" / ")}${bestNote}${newlyUnlockedMsg}`;
+      dom.resultNote.textContent = `${detailParts.join(" / ")}${bestNote}${newlyUnlockedMsg}${aeNote}`;
+    }
+
+    // クリア基準達成かつ次レベルが存在しロックされていない場合、毎回 LevelClear！ ポップアップ表示
+    if (didClearLevel && nextLvCfg && !aeFailedThisRun && typeof aeLockMap[levelCfg.level] !== "number") {
+      openLevelClearModal({
+        currentLevelCfg: levelCfg,
+        nextLevelCfg: nextLvCfg,
+        score: serverRes.score,
+      });
     }
   } catch (err) {
     console.error("finalizeWithServer error:", err);
@@ -531,10 +775,13 @@ async function finalizeWithServer({
   }
 }
 
-async function startActiveLevel() {
+async function startActiveLevel(options = {}) {
+  const isAeForced = Boolean(options.isAeForced);
+  const aeTargetScore = Number(options.aeTargetScore);
+
   if (!activeLevelConfig || isBusy) return;
 
-  if (performance.now() < restartCooldownUntilMs) {
+  if (!isAeForced && performance.now() < restartCooldownUntilMs) {
     setFeedback("error", "クールダウンちう");
     return;
   }
@@ -549,6 +796,8 @@ async function startActiveLevel() {
     return;
   }
 
+  closeLevelClearModal();
+
   if (activeSession) {
     activeSession.stop();
     activeSession = null;
@@ -558,15 +807,17 @@ async function startActiveLevel() {
   dom.resultPanel.hidden = true;
   dom.startBtn.disabled = true;
   dom.startBtn.textContent = "準備中...";
-  dom.abortBtn.disabled = true;
+  setAbortBtnNormal(false);
   dom.answerInput.disabled = true;
   dom.statusBarState.textContent = "開始準備中...";
-  setFeedback("idle", "出題データを取得しています...");
+  setFeedback("idle", isAeForced ? "あえ？強制スタート準備中..." : "出題データを取得しています...");
 
   const started = await startPlaySession(activeLevelConfig.level);
   isBusy = false;
 
   if (!started.ok) {
+    activeAeChallenge = null;
+    setAbortBtnNormal(false);
     dom.startBtn.disabled = false;
     dom.startBtn.textContent = "演習開始（Enter）";
     dom.statusBarState.textContent = "通信エラー";
@@ -577,12 +828,23 @@ async function startActiveLevel() {
   activeServerSessionId = started.sessionId;
   restartCooldownUntilMs = 0;
 
+  if (isAeForced && Number.isFinite(aeTargetScore)) {
+    activeAeChallenge = {
+      level: activeLevelConfig.level,
+      targetScore: aeTargetScore,
+    };
+    setAbortBtnAeLocked();
+    dom.statusBarState.textContent = `あえ？強制挑戦中（目標 ${aeTargetScore + 1}点以上）`;
+  } else {
+    activeAeChallenge = null;
+    setAbortBtnNormal(true);
+    dom.statusBarState.textContent = "演習中";
+  }
+
   dom.questionDisplay.classList.remove("is-placeholder");
   dom.answerInput.disabled = false;
   dom.answerInput.value = "";
   dom.startBtn.disabled = true;
-  dom.abortBtn.disabled = false;
-  dom.statusBarState.textContent = "演習中";
 
   const sessionConfig = {
     ...activeLevelConfig,
@@ -687,11 +949,27 @@ async function startActiveLevel() {
   }
 
   activeSession.start();
+  if (activeAeChallenge) {
+    setFeedback(
+      "error",
+      `あえ？強制スタート！ 前回（${activeAeChallenge.targetScore}点）を超えないと次のレベルがロックされます！`
+    );
+  }
   dom.answerInput.focus();
+}
+
+function handleAeAbortBlockAttempt() {
+  if (!activeAeChallenge) return false;
+  dom.abortBtn.textContent = "あえ？";
+  if (activeSession && activeSession.getStatus() === "running") {
+    dom.answerInput.focus();
+  }
+  return true;
 }
 
 function abortActiveLevel() {
   if (isBusy) return;
+  if (handleAeAbortBlockAttempt()) return;
   if (activeSession) {
     activeSession.stop();
     activeSession = null;
@@ -767,6 +1045,9 @@ function bindInputEvents() {
     setCapsLockWarning(detectCapsLockState(event));
 
     if (event.key !== "Enter") return;
+    if (dom.levelClearModal && !dom.levelClearModal.hidden) {
+      return;
+    }
     if (event.repeat || event.isComposing || isComposing || event.keyCode === 229) {
       return;
     }
@@ -801,6 +1082,8 @@ function bindGlobalButtonsOnce() {
   eventsBound = true;
 
   dom.logoutBtn.addEventListener("click", async () => {
+    closeLevelClearModal();
+    activeAeChallenge = null;
     if (activeSession) activeSession.stop();
     if (activeServerSessionId) {
       abortPlaySession(activeServerSessionId);
@@ -811,8 +1094,57 @@ function bindGlobalButtonsOnce() {
   });
 
   dom.startBtn.addEventListener("click", () => startActiveLevel());
-  dom.abortBtn.addEventListener("click", abortActiveLevel);
+  dom.abortBtn.addEventListener("pointerenter", () => {
+    if (activeAeChallenge) dom.abortBtn.textContent = "あえ？";
+  });
+  dom.abortBtn.addEventListener("mousedown", (event) => {
+    if (activeAeChallenge) {
+      event.preventDefault();
+      handleAeAbortBlockAttempt();
+    }
+  });
+  dom.abortBtn.addEventListener("focus", () => {
+    if (activeAeChallenge) dom.abortBtn.textContent = "あえ？";
+  });
+  dom.abortBtn.addEventListener("click", (event) => {
+    if (activeAeChallenge) {
+      event.preventDefault();
+      handleAeAbortBlockAttempt();
+      return;
+    }
+    abortActiveLevel();
+  });
   dom.retryInitBtn.addEventListener("click", () => init());
+
+  if (dom.clearYesBtn) {
+    dom.clearYesBtn.addEventListener("click", async () => {
+      const nextCfg = pendingClearPopup?.nextLevelCfg;
+      closeLevelClearModal();
+      if (nextCfg) {
+        await selectLevel(nextCfg);
+      }
+    });
+  }
+
+  if (dom.clearNoBtn) {
+    dom.clearNoBtn.addEventListener("click", () => {
+      closeLevelClearModal();
+    });
+  }
+
+  if (dom.clearAeBtn) {
+    dom.clearAeBtn.addEventListener("click", () => {
+      const info = pendingClearPopup;
+      closeLevelClearModal();
+      if (!info) return;
+      restartCooldownUntilMs = 0;
+      startActiveLevel({
+        isAeForced: true,
+        aeTargetScore: info.score,
+      });
+    });
+  }
+
   bindInputEvents();
 }
 
@@ -841,6 +1173,7 @@ async function init() {
 
     currentUser = authResult.profile;
     dom.usernameDisplay.textContent = currentUser.displayName;
+    loadAeLocks();
 
     const [res] = await Promise.all([
       fetch("./data/levels.json", { cache: "no-store" }),
@@ -848,6 +1181,8 @@ async function init() {
       refreshLevelProgress(),
       refreshWorldRanking(),
     ]);
+
+    pruneStaleAeLocks();
 
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);

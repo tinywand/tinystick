@@ -791,6 +791,123 @@ body {
   flex-shrink: 0;
 }
 
+/* あえ？強制挑戦中の中断ボタン無効スタイル */
+.excel-btn.is-ae-blocked {
+  color: #a4262c;
+  background: #fde7e9;
+  border-color: #d98c93;
+  cursor: not-allowed;
+}
+
+.excel-btn.is-ae-blocked:hover {
+  background: #fbd5d9;
+}
+
+/* レベルクリア ポップアップ（紙吹雪はカード内のみにクリップ） */
+.level-clear-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.level-clear-overlay[hidden] {
+  display: none;
+}
+
+.level-clear-card {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  max-width: 420px;
+  background: #ffffff;
+  border: 2px solid var(--accent-dark);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  outline: none;
+}
+
+.confetti-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.level-clear-header {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.level-clear-header .cell-ref {
+  background: #ffffff;
+  color: var(--accent-dark);
+  border-color: var(--accent-dark);
+}
+
+.level-clear-body {
+  position: relative;
+  z-index: 1;
+  padding: 20px 20px 18px;
+  text-align: center;
+}
+
+.level-clear-title {
+  margin: 0 0 8px;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--accent-dark);
+}
+
+.level-clear-score {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.level-clear-question {
+  margin: 0 0 16px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.level-clear-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.level-clear-actions .excel-btn {
+  min-width: 88px;
+}
+
+.excel-btn-ae {
+  background: #fff4ce;
+  color: #6b4c00;
+  border-color: #c99a00;
+}
+
+.excel-btn-ae:hover:not(:disabled) {
+  background: #ffe89e;
+}
+
 /* ==========================================================================
    短時間クリア時の強制転送先（penalty.html）
    ========================================================================== */

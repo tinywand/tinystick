@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex,nofollow">
   <title>DX能力向上システム｜演習画面</title>
-  <link rel="stylesheet" href="./css/style.css?v=20270101g">
+  <link rel="stylesheet" href="./css/style.css?v=20270101i">
 </head>
 <body data-theme="excel" class="page-main">
   <div class="excel-window main-window">
@@ -218,6 +218,34 @@
     </footer>
   </div>
 
-  <script type="module" src="./js/game.js?v=20270101h"></script>
+  <!-- レベルクリア ポップアップ（紙吹雪はポップアップ枠内のみ） -->
+  <div
+    id="levelClearModal"
+    class="level-clear-overlay"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="levelClearTitle"
+    hidden
+  >
+    <div id="levelClearCard" class="level-clear-card" tabindex="-1">
+      <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
+      <div class="level-clear-header">
+        <span class="cell-ref">CLEAR</span>
+        <span>演習完了確認</span>
+      </div>
+      <div class="level-clear-body">
+        <h2 id="levelClearTitle" class="level-clear-title">LevelClear！</h2>
+        <p id="levelClearScoreInfo" class="level-clear-score"></p>
+        <p class="level-clear-question">次のレベルに進みますか？</p>
+        <div class="level-clear-actions">
+          <button id="clearYesBtn" type="button" class="excel-btn excel-btn-primary">はい</button>
+          <button id="clearNoBtn" type="button" class="excel-btn">いいえ</button>
+          <button id="clearAeBtn" type="button" class="excel-btn excel-btn-ae">あえ？</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/game.js?v=20270101i"></script>
 </body>
 </html>
