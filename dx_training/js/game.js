@@ -5,13 +5,13 @@
  * - 選択レベルに応じたモードモジュール（現在 mode1）の起動・制御
  */
 
-import { logout, requireAuthenticatedProfile } from "./auth.js?v=20270101";
-import { getTopRanking, getUserScoreSummary, saveScore } from "./score.js?v=20270101";
+import { logout, requireAuthenticatedProfile } from "./auth.js?v=20270101b";
+import { getTopRanking, getUserScoreSummary, saveScore } from "./score.js?v=20270101b";
 import {
   convertVowelRomajiToHiragana,
   createMode1Session,
   detectCapsLockState,
-} from "./models/mode1.js?v=20270101";
+} from "./models/mode1.js?v=20270101b";
 
 const TOTAL_LEVEL_COUNT = 8;
 const RESTART_COOLDOWN_MS = 5000;
@@ -54,6 +54,7 @@ let levelsConfig = [];
 let activeLevelConfig = null;
 let activeSession = null;
 let isComposing = false;
+let isSavingScore = false;
 let restartCooldownUntilMs = 0;
 
 function formatScore(value) {
@@ -218,7 +219,12 @@ function selectLevel(levelCfg) {
 }
 
 function startActiveLevel() {
-  if (!activeLevelConfig) return;
+  if (!activeLevelConfig || isSavingScore) return;
+
+  if (performance.now() < restartCooldownUntilMs) {
+    setFeedback("error", "クールダウンちう");
+    return;
+  }
 
   if (activeSession) {
     activeSession.stop();
@@ -272,10 +278,11 @@ function startActiveLevel() {
       window.location.replace("./penalty.html");
     },
     async onFinish(result) {
+      isSavingScore = true;
       restartCooldownUntilMs = performance.now() + RESTART_COOLDOWN_MS;
       dom.answerInput.disabled = true;
-      dom.startBtn.disabled = false;
-      dom.startBtn.textContent = "もう一度演習する（Enter）";
+      dom.startBtn.disabled = true;
+      dom.startBtn.textContent = "評価を保存中...";
       dom.abortBtn.disabled = true;
       dom.statusBarState.textContent = result.cleared ? "完了" : "時間切れ";
       dom.statusBarDetail.textContent = `評価 ${result.score} 点`;
@@ -287,25 +294,34 @@ function startActiveLevel() {
       dom.resultScore.textContent = `${result.score} 点`;
       dom.resultNote.textContent = "評価を保存しています...";
 
-      const saved = await saveScore({
-        level: activeLevelConfig.level,
-        score: result.score,
-        elapsedSec: result.elapsedSec,
-        cleared: result.cleared,
-      });
+      try {
+        const saved = await saveScore({
+          level: activeLevelConfig.level,
+          score: result.score,
+          elapsedSec: result.elapsedSec,
+          cleared: result.cleared,
+        });
 
-      await Promise.all([refreshScoreSummary(), refreshRanking()]);
+        await Promise.all([refreshScoreSummary(), refreshRanking()]);
 
-      if (!saved.ok) {
-        dom.resultNote.textContent = `評価の保存に失敗しました（${saved.error || "通信エラー"}）。`;
-        return;
-      }
+        if (!saved.ok) {
+          dom.resultNote.textContent = `評価の保存に失敗しました（${saved.error || "通信エラー"}）。`;
+          return;
+        }
 
-      if (result.cleared) {
-        const bestNote = saved.isNewBest ? " / 最高評価を更新しました。" : "";
-        dom.resultNote.textContent = `計算対象秒数：${result.flooredSec}秒（小数点以下切り捨て）${bestNote}`;
-      } else {
-        dom.resultNote.textContent = "制限時間（40.00秒）を超過したため評価は0点です。";
+        if (result.cleared) {
+          const bestNote = saved.isNewBest ? " / 最高評価を更新しました。" : "";
+          dom.resultNote.textContent = `計算対象秒数：${result.flooredSec}秒（小数点以下切り捨て）${bestNote}`;
+        } else {
+          dom.resultNote.textContent = "制限時間（40.00秒）を超過したため評価は0点です。";
+        }
+      } catch (err) {
+        console.error("onFinish save error:", err);
+        dom.resultNote.textContent = "評価の保存中にエラーが発生しました。";
+      } finally {
+        isSavingScore = false;
+        dom.startBtn.disabled = false;
+        dom.startBtn.textContent = "もう一度演習する（Enter）";
       }
     },
   });
@@ -315,6 +331,7 @@ function startActiveLevel() {
 }
 
 function abortActiveLevel() {
+  if (isSavingScore) return;
   if (activeSession) {
     activeSession.stop();
     activeSession = null;
@@ -368,7 +385,7 @@ function bindInputEvents() {
     if (event.repeat || event.isComposing || isComposing || event.keyCode === 229) {
       return;
     }
-    if (activeSession && activeSession.getStatus() === "running") {
+    if (isSavingScore || (activeSession && activeSession.getStatus() === "running")) {
       return;
     }
     if (!activeLevelConfig || dom.startBtn.disabled) {
@@ -386,10 +403,6 @@ function bindInputEvents() {
     }
 
     event.preventDefault();
-    if (performance.now() < restartCooldownUntilMs) {
-      setFeedback("error", "クールダウンちう");
-      return;
-    }
     startActiveLevel();
   });
 
