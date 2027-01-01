@@ -14,6 +14,7 @@ import {
 } from "./models/mode1.js";
 
 const TOTAL_LEVEL_COUNT = 8;
+const RESTART_COOLDOWN_MS = 5000;
 
 const dom = {
   usernameDisplay: document.getElementById("usernameDisplay"),
@@ -53,6 +54,7 @@ let levelsConfig = [];
 let activeLevelConfig = null;
 let activeSession = null;
 let isComposing = false;
+let restartCooldownUntilMs = 0;
 
 function formatScore(value) {
   return typeof value === "number" ? `${value} 点` : "---";
@@ -172,12 +174,12 @@ function resetStageUI(levelCfg) {
   dom.progressText.textContent = `待機中（${levelCfg.minLength}文字〜${levelCfg.maxLength}文字）`;
   renderProgressCells(levelCfg.minLength, levelCfg.maxLength, 0, false);
 
-  dom.questionDisplay.textContent = "「演習開始」を押すと出題されます";
+  dom.questionDisplay.textContent = "「演習開始」または Enter キーを押すと出題されます";
   dom.questionDisplay.classList.add("is-placeholder");
   dom.answerInput.value = "";
   dom.answerInput.disabled = true;
   dom.startBtn.disabled = false;
-  dom.startBtn.textContent = "演習開始";
+  dom.startBtn.textContent = "演習開始（Enter）";
   dom.abortBtn.disabled = true;
   dom.resultPanel.hidden = true;
 
@@ -191,6 +193,7 @@ function selectLevel(levelCfg) {
     activeSession.stop();
     activeSession = null;
   }
+  restartCooldownUntilMs = 0;
   activeLevelConfig = levelCfg;
   document.body.dataset.theme = levelCfg.theme || "excel";
   renderLevelList();
@@ -210,6 +213,7 @@ function startActiveLevel() {
     return;
   }
 
+  restartCooldownUntilMs = 0;
   dom.resultPanel.hidden = true;
   dom.questionDisplay.classList.remove("is-placeholder");
   dom.answerInput.disabled = false;
@@ -251,9 +255,10 @@ function startActiveLevel() {
       window.location.replace("./penalty.html");
     },
     async onFinish(result) {
+      restartCooldownUntilMs = performance.now() + RESTART_COOLDOWN_MS;
       dom.answerInput.disabled = true;
       dom.startBtn.disabled = false;
-      dom.startBtn.textContent = "もう一度演習する";
+      dom.startBtn.textContent = "もう一度演習する（Enter）";
       dom.abortBtn.disabled = true;
       dom.statusBarState.textContent = result.cleared ? "完了" : "時間切れ";
       dom.statusBarDetail.textContent = `評価 ${result.score} 点`;
@@ -292,6 +297,7 @@ function abortActiveLevel() {
     activeSession.stop();
     activeSession = null;
   }
+  restartCooldownUntilMs = 0;
   if (activeLevelConfig) {
     resetStageUI(activeLevelConfig);
     setFeedback("idle", "演習を中断しました。");
@@ -321,6 +327,7 @@ function bindInputEvents() {
         return;
       }
       event.preventDefault();
+      event.stopPropagation();
       if (activeSession && activeSession.getStatus() === "running") {
         applyLiveVowelDisplay();
         activeSession.submitAnswer(dom.answerInput.value);
@@ -334,6 +341,34 @@ function bindInputEvents() {
 
   window.addEventListener("keydown", (event) => {
     setCapsLockWarning(detectCapsLockState(event));
+
+    if (event.key !== "Enter") return;
+    if (event.repeat || event.isComposing || isComposing || event.keyCode === 229) {
+      return;
+    }
+    if (activeSession && activeSession.getStatus() === "running") {
+      return;
+    }
+    if (!activeLevelConfig || dom.startBtn.disabled) {
+      return;
+    }
+
+    const target = event.target;
+    if (target instanceof HTMLElement && target !== dom.startBtn) {
+      const interactive = target.closest(
+        "button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled)"
+      );
+      if (interactive) {
+        return;
+      }
+    }
+
+    event.preventDefault();
+    if (performance.now() < restartCooldownUntilMs) {
+      setFeedback("error", "クールダウンちう");
+      return;
+    }
+    startActiveLevel();
   });
 
   window.addEventListener("keyup", (event) => {
