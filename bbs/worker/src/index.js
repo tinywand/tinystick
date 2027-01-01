@@ -143,7 +143,7 @@ async function handleGetBoardDetail(request, env, slug, url) {
     momentum: calcMomentum(t.res_count, t.created_at, now)
   }));
 
-  // 板トップ表示（旧2ch風: 上位10スレの1レス目＋最新10レスプレビュー付き）
+  // 板トップ表示（上位10スレの1レス目＋最新10レスプレビュー付き）
   let previews = [];
   if (mode === "top" && !showArchived && threads.length > 0) {
     const topThreads = threads.slice(0, 10);

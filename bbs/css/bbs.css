@@ -23,7 +23,8 @@
   --quote-green: #2f6f2f;
   --error-bg: #ffe5e5;
   --error-border: #cc0000;
-  --font-2ch: "MS PGothic", "ＭＳ Ｐゴシック", "IPA Mona PGothic", "IPAMonaPGothic", "Mona", "Hiragino Kaku Gothic ProN", sans-serif;
+  --top-bg-image: none;
+  --font-bbs: "MS PGothic", "ＭＳ Ｐゴシック", "IPA Mona PGothic", "IPAMonaPGothic", "Mona", "Hiragino Kaku Gothic ProN", sans-serif;
 }
 
 * {
@@ -36,7 +37,7 @@ body {
   padding: 0;
   background: var(--bg-main);
   color: var(--text-main);
-  font-family: var(--font-2ch);
+  font-family: var(--font-bbs);
   font-size: 15px;
   line-height: 1.4;
 }
@@ -174,15 +175,26 @@ a:hover {
   padding: 12px 18px 40px;
 }
 
+/* 板未選択時のトップ画面（背景画像表示用） */
+.bbs-main.is-top-screen {
+  padding: 0;
+  min-height: 100vh;
+  background-color: var(--bg-main);
+  background-image: var(--top-bg-image);
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+
 /* 共通ボックス（丸角・枠表現） */
-.box-2ch {
+.box-bbs {
   background: var(--bg-board-box);
   border: 1px solid var(--border-box);
   padding: 10px 14px;
   margin-bottom: 14px;
 }
 
-.box-2ch-gray {
+.box-bbs-gray {
   background: #efefef;
   border: 1px solid var(--border-dark);
   padding: 10px 14px;
@@ -406,7 +418,7 @@ a:hover {
 /* AA対応本文 */
 .res-body {
   margin: 4px 0 0 28px;
-  font-family: var(--font-2ch);
+  font-family: var(--font-bbs);
   font-size: 16px;
   line-height: 18px;
   white-space: pre-wrap;
@@ -483,9 +495,9 @@ a:hover {
   gap: 4px;
 }
 
-.input-2ch,
-.textarea-2ch {
-  font-family: var(--font-2ch);
+.input-bbs,
+.textarea-bbs {
+  font-family: var(--font-bbs);
   font-size: 14px;
   border: 2px inset #cccccc;
   background: #ffffff;
@@ -493,26 +505,26 @@ a:hover {
   padding: 3px 6px;
 }
 
-.input-2ch.title-input {
+.input-bbs.title-input {
   width: min(100%, 460px);
 }
 
-.input-2ch.name-input {
+.input-bbs.name-input {
   width: 210px;
 }
 
-.input-2ch.mail-input {
+.input-bbs.mail-input {
   width: 150px;
 }
 
-.textarea-2ch {
+.textarea-bbs {
   width: min(100%, 620px);
   min-height: 110px;
   line-height: 1.35;
   resize: vertical;
 }
 
-.btn-submit-2ch {
+.btn-submit-bbs {
   background: #e0e0e0;
   color: #000000;
   border: 2px outset #cccccc;
@@ -523,15 +535,15 @@ a:hover {
   cursor: pointer;
 }
 
-.btn-submit-2ch:hover {
+.btn-submit-bbs:hover {
   background: #d4e8d4;
 }
 
-.btn-submit-2ch:active {
+.btn-submit-bbs:active {
   border-style: inset;
 }
 
-.btn-submit-2ch:disabled {
+.btn-submit-bbs:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
@@ -680,31 +692,6 @@ a:hover {
   margin-left: 16px;
 }
 
-/* ポータルトップ */
-.portal-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 10px;
-  margin-top: 10px;
-}
-
-.portal-board-card {
-  background: #ffffff;
-  border: 1px solid #88aa88;
-  padding: 10px 12px;
-}
-
-.portal-board-card h3 {
-  margin: 0 0 4px;
-  font-size: 16px;
-}
-
-.portal-board-card p {
-  margin: 0;
-  font-size: 12px;
-  color: #444444;
-}
-
 /* モバイルドロワー背景 */
 .drawer-backdrop {
   display: none;
@@ -747,6 +734,11 @@ a:hover {
     padding: 10px 10px 36px;
   }
 
+  .bbs-main.is-top-screen {
+    padding: 0;
+    min-height: calc(100vh - 42px);
+  }
+
   .thread-box {
     padding: 10px 10px;
   }
@@ -757,9 +749,9 @@ a:hover {
     line-height: 17px;
   }
 
-  .input-2ch.name-input,
-  .input-2ch.mail-input,
-  .textarea-2ch {
+  .input-bbs.name-input,
+  .input-bbs.mail-input,
+  .textarea-bbs {
     width: 100%;
   }
 

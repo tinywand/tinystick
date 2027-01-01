@@ -323,11 +323,12 @@
   // 未設定・接続エラー画面
   // =====================================================================
   function renderApiSetupNotice(errorMsg) {
+    els.main.classList.remove("is-top-screen");
     const currentBase = API.getBase();
     els.main.innerHTML = `
-      <div class="box-2ch">
+      <div class="box-bbs">
         <h1 class="board-title">${escapeHtml(state.siteTitle)}</h1>
-        <p class="board-subtitle">旧2ちゃんねる方式 匿名掲示板</p>
+        <p class="board-subtitle">匿名掲示板</p>
       </div>
       <div class="notice-info">
         <strong>バックエンド（Cloudflare Workers）の接続設定が必要です</strong><br>
@@ -335,10 +336,10 @@
         <p>Cloudflare Workers をデプロイ後、<code>bbs/js/config.js</code> の <code>API_BASE_URL</code> に Worker の URL を設定してください。</p>
         <p>今すぐ手元のブラウザだけで接続テストをする場合は、下の欄に Worker URL を入力して保存できます。</p>
         <form id="apiOverrideForm" class="form-row" style="margin-top:8px;">
-          <input type="url" id="apiOverrideInput" class="input-2ch title-input"
+          <input type="url" id="apiOverrideInput" class="input-bbs title-input"
                  placeholder="https://tinywand-bbs-worker.xxxx.workers.dev"
                  value="${escapeHtml(currentBase)}">
-          <button type="submit" class="btn-submit-2ch">接続先を保存して再読み込み</button>
+          <button type="submit" class="btn-submit-bbs">接続先を保存して再読み込み</button>
         </form>
       </div>
     `;
@@ -352,7 +353,7 @@
   }
 
   // =====================================================================
-  // 掲示板ポータルトップ（#/）
+  // 掲示板トップ（#/ : 板未選択時は右側を空にして背景画像を表示）
   // =====================================================================
   function renderPortal() {
     state.currentBoardSlug = null;
@@ -363,59 +364,15 @@
     if (els.mobileTitle) els.mobileTitle.textContent = state.siteTitle;
     document.title = state.siteTitle;
 
-    const grouped = new Map();
-    for (const b of state.boards) {
-      if (!grouped.has(b.category)) grouped.set(b.category, []);
-      grouped.get(b.category).push(b);
-    }
-
-    let sectionsHtml = "";
-    for (const [cat, boards] of grouped.entries()) {
-      const cards = boards
-        .map(
-          (b) => `
-          <div class="portal-board-card">
-            <h3><a href="#/board/${encodeURIComponent(b.slug)}">${escapeHtml(b.title)}</a></h3>
-            <p>${escapeHtml(b.subtitle || "")}</p>
-            <p style="margin-top:6px;">
-              デフォルト名：<strong>${escapeHtml(b.default_name)}</strong><br>
-              現行スレ数：${Number(b.active_threads || 0)}件
-            </p>
-          </div>`
-        )
-        .join("");
-      sectionsHtml += `
-        <div class="box-2ch-gray">
-          <h2 style="margin:0 0 8px;font-size:17px;color:#004400;">■ ${escapeHtml(cat)}</h2>
-          <div class="portal-grid">${cards}</div>
-        </div>
-      `;
-    }
-
-    els.main.innerHTML = `
-      <div class="box-2ch">
-        <div class="board-header">
-          <h1 class="board-title">${escapeHtml(state.siteTitle)}</h1>
-          <p class="board-subtitle">左のBBSMENU、または下の板一覧から板を選んでください。</p>
-        </div>
-      </div>
-      ${sectionsHtml}
-      <div class="box-2ch-gray" style="font-size:13px;">
-        <strong>使い方メモ（旧2ちゃんねる仕様）</strong>
-        <ul style="margin:6px 0 0;padding-left:20px;">
-          <li>名前欄を空欄で送信すると、各板のデフォルト名（なんでも実況Jは「風吹けば名無し」）になります。</li>
-          <li>メール欄に <code>sage</code> と入れて書き込むと、スレッドを上に上げずに進行できます。</li>
-          <li>本文に <code>&gt;&gt;1</code> のように書くと、該当レスへのアンカーリンク＆ポップアップになります。</li>
-          <li>名前に <code>名前#合言葉</code> と入れると <code>◆トリップ</code> が付与されます。</li>
-        </ul>
-      </div>
-    `;
+    els.main.classList.add("is-top-screen");
+    els.main.innerHTML = "";
   }
 
   // =====================================================================
   // 板トップ（#/board/:slug）
   // =====================================================================
   async function renderBoardTop(slug) {
+    els.main.classList.remove("is-top-screen");
     state.currentBoardSlug = slug;
     state.currentThread = null;
     state.currentPosts = [];
@@ -423,7 +380,7 @@
     state.previewPostMaps.clear();
     renderMenu();
 
-    els.main.innerHTML = `<div class="box-2ch-gray">読み込み中…</div>`;
+    els.main.innerHTML = `<div class="box-bbs-gray">読み込み中…</div>`;
 
     let data;
     try {
@@ -437,7 +394,7 @@
     if (els.mobileTitle) els.mobileTitle.textContent = board.title;
     document.title = `${board.title} - ${state.siteTitle}`;
 
-    // スレッド一覧リンクボックス（旧2ch板トップの上部）
+    // スレッド一覧リンクボックス（板トップ上部）
     const indexLinksHtml =
       threads.length > 0
         ? threads
@@ -486,11 +443,11 @@
           : `
             <form class="post-form-box quick-reply-form" data-thread-id="${t.id}">
               <div class="form-row">
-                <button type="submit" class="btn-submit-2ch">書き込む</button>
-                <label>名前：<input type="text" name="name" class="input-2ch name-input" value="${escapeHtml(
+                <button type="submit" class="btn-submit-bbs">書き込む</button>
+                <label>名前：<input type="text" name="name" class="input-bbs name-input" value="${escapeHtml(
                   state.prefs.name
-                )}" placeholder="${escapeHtml(board.default_name)}" maxlength="64"></label>
-                <label>E-mail：<input type="text" name="mail" class="input-2ch mail-input" value="${escapeHtml(
+                )}" maxlength="64"></label>
+                <label>E-mail：<input type="text" name="mail" class="input-bbs mail-input" value="${escapeHtml(
                   state.prefs.mail
                 )}" placeholder="sage" maxlength="64"></label>
                 <button type="button" class="btn-sage${
@@ -498,7 +455,7 @@
                 }" data-toggle-sage>sage</button>
               </div>
               <div class="form-row">
-                <textarea name="body" class="textarea-2ch" rows="4" placeholder="ここに本文を入力（>>1 でアンカー）" maxlength="4000"></textarea>
+                <textarea name="body" class="textarea-bbs" rows="4" placeholder="ここに本文を入力（>>1 でアンカー）" maxlength="4000"></textarea>
               </div>
               <div class="quick-reply-status"></div>
             </form>
@@ -526,16 +483,16 @@
       .join("");
 
     els.main.innerHTML = `
-      <div class="box-2ch">
+      <div class="box-bbs">
         <div class="board-header">
           <h1 class="board-title">${escapeHtml(board.title)}</h1>
           <p class="board-subtitle">${escapeHtml(board.subtitle || "")}</p>
         </div>
         ${
           board.local_rule
-            ? `<div class="local-rule"><div class="local-rule-title">■ ローカルルール（デフォルト名：${escapeHtml(
-                board.default_name
-              )}）</div>${escapeHtml(board.local_rule)}</div>`
+            ? `<div class="local-rule"><div class="local-rule-title">■ ローカルルール</div>${escapeHtml(
+                board.local_rule
+              )}</div>`
             : ""
         }
         <div class="thread-index-links">${indexLinksHtml}</div>
@@ -559,25 +516,23 @@
         <h3 class="post-form-title">■ 新規スレッド作成（${escapeHtml(board.title)}）</h3>
         <form id="newThreadForm">
           <div class="form-row">
-            <label>タイトル：<input type="text" name="title" class="input-2ch title-input" maxlength="64" required placeholder="スレッドタイトル（64文字以内）"></label>
+            <label>タイトル：<input type="text" name="title" class="input-bbs title-input" maxlength="64" required placeholder="スレッドタイトル（64文字以内）"></label>
           </div>
           <div class="form-row">
-            <label>名前：<input type="text" name="name" class="input-2ch name-input" value="${escapeHtml(
+            <label>名前：<input type="text" name="name" class="input-bbs name-input" value="${escapeHtml(
               state.prefs.name
-            )}" placeholder="${escapeHtml(board.default_name)}" maxlength="64"></label>
-            <label>E-mail：<input type="text" name="mail" class="input-2ch mail-input" value="${escapeHtml(
+            )}" maxlength="64"></label>
+            <label>E-mail：<input type="text" name="mail" class="input-bbs mail-input" value="${escapeHtml(
               state.prefs.mail
             )}" placeholder="省略可" maxlength="64"></label>
           </div>
           <div class="form-row">
-            <textarea name="body" class="textarea-2ch" rows="5" required maxlength="4000" placeholder="1レス目の本文を入力してください"></textarea>
+            <textarea name="body" class="textarea-bbs" rows="5" required maxlength="4000" placeholder="1レス目の本文を入力してください"></textarea>
           </div>
           <div class="form-row">
-            <button type="submit" class="btn-submit-2ch">新規スレッド作成</button>
+            <button type="submit" class="btn-submit-bbs">新規スレッド作成</button>
           </div>
-          <div class="form-hint">※ 名前が空欄の場合は「${escapeHtml(
-            board.default_name
-          )}」になります。名前#合言葉 でトリップが付きます。</div>
+          <div class="form-hint">※ <code>名前#合言葉</code> でトリップが付きます。</div>
           <div id="newThreadStatus"></div>
         </form>
       </section>
@@ -672,13 +627,14 @@
   // subback（全スレッド一覧 / 過去ログ）
   // =====================================================================
   async function renderSubback(slug, archived = false, query = "") {
+    els.main.classList.remove("is-top-screen");
     state.currentBoardSlug = slug;
     state.currentThread = null;
     state.currentPosts = [];
     state.currentIndexes = null;
     renderMenu();
 
-    els.main.innerHTML = `<div class="box-2ch-gray">スレッド一覧を読み込み中…</div>`;
+    els.main.innerHTML = `<div class="box-bbs-gray">スレッド一覧を読み込み中…</div>`;
 
     let data;
     try {
@@ -717,7 +673,7 @@
         : `<tr><td colspan="5" style="text-align:center;">該当するスレッドはありません。</td></tr>`;
 
     els.main.innerHTML = `
-      <div class="box-2ch">
+      <div class="box-bbs">
         <div class="board-header">
           <h1 class="board-title">${escapeHtml(board.title)} — ${modeLabel}</h1>
         </div>
@@ -731,7 +687,7 @@
           }
         </div>
         <form id="subbackSearchForm" class="subback-search">
-          <input type="text" id="subbackSearchInput" class="input-2ch" value="${escapeHtml(
+          <input type="text" id="subbackSearchInput" class="input-bbs" value="${escapeHtml(
             query
           )}" placeholder="スレタイ検索…">
           <button type="submit" class="toolbar-btn">検索</button>
@@ -770,8 +726,9 @@
   // スレッド表示画面（#/thread/:id/:range?）
   // =====================================================================
   async function renderThread(threadId, range = "all") {
+    els.main.classList.remove("is-top-screen");
     clearPopups();
-    els.main.innerHTML = `<div class="box-2ch-gray">スレッドを読み込み中…</div>`;
+    els.main.innerHTML = `<div class="box-bbs-gray">スレッドを読み込み中…</div>`;
 
     let data;
     try {
@@ -829,13 +786,11 @@
         <section class="post-form-box" id="replyFormBox">
           <form id="replyForm">
             <div class="form-row">
-              <button type="submit" class="btn-submit-2ch">書き込む</button>
-              <label>名前：<input type="text" name="name" id="replyName" class="input-2ch name-input" value="${escapeHtml(
+              <button type="submit" class="btn-submit-bbs">書き込む</button>
+              <label>名前：<input type="text" name="name" id="replyName" class="input-bbs name-input" value="${escapeHtml(
                 state.prefs.name
-              )}" placeholder="${escapeHtml(
-                thread.board_default_name || "風吹けば名無し"
               )}" maxlength="64"></label>
-              <label>E-mail：<input type="text" name="mail" id="replyMail" class="input-2ch mail-input" value="${escapeHtml(
+              <label>E-mail：<input type="text" name="mail" id="replyMail" class="input-bbs mail-input" value="${escapeHtml(
                 state.prefs.mail
               )}" placeholder="sage" maxlength="64"></label>
               <button type="button" class="btn-sage${
@@ -843,12 +798,10 @@
               }" data-toggle-sage>sage</button>
             </div>
             <div class="form-row">
-              <textarea name="body" id="replyBody" class="textarea-2ch" rows="5" maxlength="4000" required placeholder="ここに本文を入力（レス番号クリックで >>N を挿入できます）"></textarea>
+              <textarea name="body" id="replyBody" class="textarea-bbs" rows="5" maxlength="4000" required placeholder="ここに本文を入力（レス番号クリックで >>N を挿入できます）"></textarea>
             </div>
             <div class="form-hint">
-              ※ 名前空欄＝${escapeHtml(
-                thread.board_default_name || "風吹けば名無し"
-              )} ／ メール欄に <code>sage</code> で上げずに進行 ／ <code>名前#合言葉</code> でトリップ
+              ※ メール欄に <code>sage</code> で上げずに進行 ／ <code>名前#合言葉</code> でトリップ
             </div>
             <div id="replyStatus"></div>
           </form>

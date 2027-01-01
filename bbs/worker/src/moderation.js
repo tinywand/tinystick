@@ -147,7 +147,7 @@ export async function resolveNameIdentity(rawName, defaultName, db, env) {
     };
   }
 
-  // 3. 通常トリップ変換（旧2ch準拠: #key のみなら名無しを付けずトリップのみ表示）
+  // 3. 通常トリップ変換（#key のみなら名無しを付けずトリップのみ表示）
   const trip = await generateTripcode(rawKey);
   return {
     name: baseName,

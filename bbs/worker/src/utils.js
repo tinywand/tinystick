@@ -104,7 +104,7 @@ export async function hashIp(ip, env) {
 }
 
 /**
- * 旧2ちゃんねる式の日替わりID（板別・JST 0時切替・9文字英数字）
+ * 日替わりID生成（板別・JST 0時切替・9文字英数字）
  */
 export async function generateDailyId(ip, boardSlug, isoDate, env) {
   const secret = getSecret(env);
@@ -120,7 +120,7 @@ export async function generateDailyId(ip, boardSlug, isoDate, env) {
 }
 
 /**
- * 旧2ちゃんねる式トリップ（#キー → ◆10文字）
+ * トリップ生成（#キー → ◆10文字）
  */
 export async function generateTripcode(rawKey) {
   const bytes = await sha256Bytes(`tinywand-trip:${rawKey}`);

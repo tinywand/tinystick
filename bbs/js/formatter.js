@@ -100,7 +100,7 @@
   }
 
   /**
-   * 名前部分のHTML生成（旧2ch準拠: mail有で青リンク、無で緑太字、トリップ・キャップ対応）
+   * 名前部分のHTML生成（mail有で青リンク、無で緑太字、トリップ・キャップ対応）
    */
   function formatNameHtml(post) {
     if (Number(post.delete_mode) === 1) {
