@@ -2,8 +2,8 @@
  * DX能力向上システム 演習セッション・評価・ランキング取得モジュール
  */
 
-import { supabase } from "./supabase-client.js?v=20270101e";
-import { sanitizeUserError } from "./auth.js?v=20270101e";
+import { supabase } from "./supabase-client.js?v=20270101f";
+import { sanitizeUserError } from "./auth.js?v=20270101f";
 
 const NETWORK_ERROR_MESSAGE =
   "通信エラーが発生しました。ネットワーク接続を確認して再度お試しください。";
@@ -41,7 +41,6 @@ async function extractFunctionError(data, error, fallback) {
 /**
  * サーバー側で演習セッションを開始し、問題とセッションIDを受け取る
  * @param {number} level
- * @returns {Promise<{ ok: boolean, sessionId?: string, questions?: string[], timeLimitSec?: number, error?: string }>}
  */
 export async function startPlaySession(level) {
   try {
@@ -65,7 +64,7 @@ export async function startPlaySession(level) {
     return {
       ok: true,
       sessionId: String(data.sessionId),
-      questions: data.questions.map((q) => String(q)),
+      questions: data.questions,
       timeLimitSec: Number(data.timeLimitSec ?? 40),
     };
   } catch (err) {
@@ -76,18 +75,7 @@ export async function startPlaySession(level) {
 
 /**
  * 演習終了時に回答内容と画面計測時間をサーバーへ送り、検証・保存する
- * @param {{ sessionId: string, answers: string[], clientTimeout: boolean, clientElapsedSec?: number }} payload
- * @returns {Promise<{
- *   ok: boolean,
- *   status?: "cleared" | "timeout" | "cheat",
- *   score?: number,
- *   elapsedSec?: number,
- *   flooredSec?: number,
- *   bestScore?: number | null,
- *   lastScore?: number | null,
- *   isNewBest?: boolean,
- *   error?: string
- * }>}
+ * @param {{ sessionId: string, answers: Array<unknown>, clientTimeout: boolean, clientElapsedSec?: number }} payload
  */
 export async function finishPlaySession({
   sessionId,
@@ -124,8 +112,13 @@ export async function finishPlaySession({
       ok: true,
       status: data.status,
       score: typeof data.score === "number" ? data.score : 0,
+      baseScore: typeof data.baseScore === "number" ? data.baseScore : null,
+      timeBonus: typeof data.timeBonus === "number" ? data.timeBonus : 0,
+      correctCount: typeof data.correctCount === "number" ? data.correctCount : null,
+      totalQuestions: typeof data.totalQuestions === "number" ? data.totalQuestions : null,
       elapsedSec: typeof data.elapsedSec === "number" ? data.elapsedSec : 0,
       flooredSec: typeof data.flooredSec === "number" ? data.flooredSec : 0,
+      clearedForUnlock: Boolean(data.clearedForUnlock),
       bestScore: typeof data.bestScore === "number" ? data.bestScore : null,
       lastScore: typeof data.lastScore === "number" ? data.lastScore : null,
       isNewBest: Boolean(data.isNewBest),
@@ -137,7 +130,7 @@ export async function finishPlaySession({
 }
 
 /**
- * 中断したセッションをサーバー側で閉じる（失敗してもUIを止めない）
+ * 中断したセッションを閉じる
  * @param {string} sessionId
  */
 export async function abortPlaySession(sessionId) {
@@ -157,7 +150,6 @@ export async function abortPlaySession(sessionId) {
 /**
  * ログイン中ユーザーの最高評価・前回評価を取得する
  * @param {string} userId
- * @returns {Promise<{ ok: boolean, bestScore: number | null, lastScore: number | null }>}
  */
 export async function getUserScoreSummary(userId) {
   try {
@@ -188,11 +180,42 @@ export async function getUserScoreSummary(userId) {
 }
 
 /**
- * 上位ランキングを取得する（同点時は先に高評価を出した人優先）
- * @param {number} limit
- * @returns {Promise<{ implemented: boolean, ok: boolean, message?: string, items: Array<{ rank: number, displayName: string, bestScore: number }> }>}
+ * 各レベルの自己ベストと解放状態を取得する
+ * @returns {Promise<{ ok: boolean, levelBestMap: Record<number, number>, clearedLevels: number[] }>}
  */
-export async function getTopRanking(limit = 3) {
+export async function getUserLevelProgress() {
+  try {
+    const { data, error } = await supabase.rpc("dx_get_my_level_progress");
+    if (error) {
+      console.error("dx_get_my_level_progress error:", error);
+      return { ok: false, levelBestMap: {}, clearedLevels: [] };
+    }
+
+    const rows = Array.isArray(data) ? data : [];
+    const levelBestMap = {};
+    const clearedLevels = [];
+    for (const row of rows) {
+      const lv = Number(row.level);
+      if (!Number.isFinite(lv)) continue;
+      if (typeof row.best_score === "number") {
+        levelBestMap[lv] = row.best_score;
+      }
+      if (row.cleared_for_unlock) {
+        clearedLevels.push(lv);
+      }
+    }
+    return { ok: true, levelBestMap, clearedLevels };
+  } catch (err) {
+    console.error("getUserLevelProgress exception:", err);
+    return { ok: false, levelBestMap: {}, clearedLevels: [] };
+  }
+}
+
+/**
+ * ワールドレコード（全レベル共通・上位N名）を取得する
+ * @param {number} limit
+ */
+export async function getWorldRanking(limit = 5) {
   try {
     const { data, error } = await supabase.rpc("dx_get_top_ranking", {
       p_limit: limit,
@@ -200,12 +223,7 @@ export async function getTopRanking(limit = 3) {
 
     if (error) {
       console.error("dx_get_top_ranking error:", error);
-      return {
-        implemented: true,
-        ok: false,
-        message: "読み込み失敗",
-        items: [],
-      };
+      return { ok: false, message: "読み込み失敗", items: [] };
     }
 
     const rows = Array.isArray(data) ? data : [];
@@ -215,18 +233,40 @@ export async function getTopRanking(limit = 3) {
       bestScore: typeof row.best_score === "number" ? row.best_score : 0,
     }));
 
-    return {
-      implemented: true,
-      ok: true,
-      items,
-    };
+    return { ok: true, items };
   } catch (err) {
-    console.error("getTopRanking exception:", err);
-    return {
-      implemented: true,
-      ok: false,
-      message: "通信エラー",
-      items: [],
-    };
+    console.error("getWorldRanking exception:", err);
+    return { ok: false, message: "通信エラー", items: [] };
+  }
+}
+
+/**
+ * レベル別ランキング（選択中レベル・上位N名）を取得する
+ * @param {number} level
+ * @param {number} limit
+ */
+export async function getLevelRanking(level, limit = 5) {
+  try {
+    const { data, error } = await supabase.rpc("dx_get_level_ranking", {
+      p_level: level,
+      p_limit: limit,
+    });
+
+    if (error) {
+      console.error("dx_get_level_ranking error:", error);
+      return { ok: false, message: "読み込み失敗", items: [] };
+    }
+
+    const rows = Array.isArray(data) ? data : [];
+    const items = rows.map((row, idx) => ({
+      rank: typeof row.rank === "number" ? row.rank : idx + 1,
+      displayName: String(row.display_name ?? "---"),
+      bestScore: typeof row.best_score === "number" ? row.best_score : 0,
+    }));
+
+    return { ok: true, items };
+  } catch (err) {
+    console.error("getLevelRanking exception:", err);
+    return { ok: false, message: "通信エラー", items: [] };
   }
 }

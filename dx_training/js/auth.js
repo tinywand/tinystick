@@ -2,7 +2,7 @@
  * DX能力向上システム 認証・プロフィール管理モジュール
  */
 
-import { supabase } from "./supabase-client.js?v=20270101e";
+import { supabase } from "./supabase-client.js?v=20270101f";
 
 const LOGIN_ID_PATTERN = /^[a-z0-9]{4,24}$/;
 const MIN_PASSWORD_LENGTH = 8;

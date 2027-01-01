@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex,nofollow">
   <title>DX能力向上システム｜演習画面</title>
-  <link rel="stylesheet" href="./css/style.css?v=20270101e">
+  <link rel="stylesheet" href="./css/style.css?v=20270101f">
 </head>
 <body data-theme="excel" class="page-main">
   <div class="excel-window main-window">
@@ -29,7 +29,7 @@
       <div class="formula-content" id="formulaText">=DX_TRAINING()</div>
     </div>
 
-    <!-- シート本体（左：メイン演習エリア、右端：評価・ランキング・操作手順） -->
+    <!-- シート本体（左：メイン演習エリア＋下段に操作手順、右端：評価・レベル別TOP5・ワールドレコードTOP5） -->
     <main class="workbook-grid">
       <!-- 左側：メイン演習シート -->
       <section class="main-sheet" aria-label="演習エリア">
@@ -49,8 +49,8 @@
           </div>
         </div>
 
-        <!-- 文字数ステップ表示 -->
-        <div class="step-strip" id="progressCells" aria-label="文字数進捗"></div>
+        <!-- ステップ・問数進捗帯 -->
+        <div class="step-strip" id="progressCells" aria-label="演習進捗"></div>
 
         <!-- CapsLock 警告バー -->
         <div id="capsLockWarning" class="capslock-warning" role="alert" hidden>
@@ -89,7 +89,7 @@
             <div class="row-index" aria-hidden="true">3</div>
             <div class="row-label">判定</div>
             <div id="feedbackDisplay" class="feedback-cell" data-type="idle" aria-live="polite">
-              母音（a / i / u / e / o）を入力し、Enterキーで確定します。
+              入力後、Enterキーで確定します。
             </div>
           </div>
         </div>
@@ -125,6 +125,20 @@
           </table>
         </section>
 
+        <!-- 操作手順（下部の空きスペースにコンパクト表示） -->
+        <section class="sheet-card guide-bottom-card" aria-labelledby="guideHeading">
+          <div class="sheet-card-header">
+            <span class="cell-ref">GUIDE</span>
+            <h2 id="guideHeading">操作手順（レベル1）</h2>
+          </div>
+          <ul id="guideList" class="guide-list guide-list-horizontal">
+            <li>a・i・u・e・o入力でひらがな表示</li>
+            <li><strong>Enter</strong>で回答確定／<strong>Backspace</strong>で修正</li>
+            <li>不正解は同じ問題を再挑戦</li>
+            <li>2〜8文字すべて正解で完了（40秒／80点以上でレベル2解放）</li>
+          </ul>
+        </section>
+
         <!-- 下部シートタブ風レベル一覧 -->
         <nav class="sheet-tabs-bar" aria-label="レベル選択">
           <span class="sheet-tabs-label">シート：</span>
@@ -132,17 +146,17 @@
         </nav>
       </section>
 
-      <!-- 右端：評価・ランキング・操作手順 -->
-      <aside class="sidebar-sheets" aria-label="評価と操作手順">
+      <!-- 右端：評価記録・現在のレベルTOP5・ワールドレコードTOP5 -->
+      <aside class="sidebar-sheets" aria-label="評価とランキング">
         <section class="sheet-card" aria-labelledby="scoreSummaryHeading">
           <div class="sheet-card-header">
             <span class="cell-ref">A1:B3</span>
             <h2 id="scoreSummaryHeading">評価記録</h2>
           </div>
-          <table class="excel-table">
+          <table class="excel-table compact-table">
             <tbody>
               <tr>
-                <th scope="row">最高評価</th>
+                <th scope="row">最高評価（全体）</th>
                 <td id="bestScoreDisplay" class="num-cell">---</td>
               </tr>
               <tr>
@@ -151,15 +165,14 @@
               </tr>
             </tbody>
           </table>
-          <p class="sheet-footnote">※評価記録はアカウントに保存されます</p>
         </section>
 
-        <section class="sheet-card" aria-labelledby="rankingHeading">
+        <section class="sheet-card" aria-labelledby="levelRankingHeading">
           <div class="sheet-card-header">
-            <span class="cell-ref">A5:C8</span>
-            <h2 id="rankingHeading">上位3名</h2>
+            <span class="cell-ref">A5:C10</span>
+            <h2 id="levelRankingHeading">レベル1 上位5名</h2>
           </div>
-          <table class="excel-table">
+          <table class="excel-table compact-table ranking-table">
             <thead>
               <tr>
                 <th scope="col">順位</th>
@@ -167,7 +180,7 @@
                 <th scope="col">最高評価</th>
               </tr>
             </thead>
-            <tbody id="rankingBody">
+            <tbody id="levelRankingBody">
               <tr>
                 <td colspan="3" class="ranking-unimplemented">読み込み中...</td>
               </tr>
@@ -175,17 +188,25 @@
           </table>
         </section>
 
-        <section class="sheet-card" aria-labelledby="guideHeading">
+        <section class="sheet-card" aria-labelledby="worldRankingHeading">
           <div class="sheet-card-header">
-            <span class="cell-ref">A10:B15</span>
-            <h2 id="guideHeading">操作手順（レベル1）</h2>
+            <span class="cell-ref">A12:C17</span>
+            <h2 id="worldRankingHeading">ワールドレコード（上位5名）</h2>
           </div>
-          <ul class="guide-list">
-            <li>a・i・u・e・o入力でひらがな表示</li>
-            <li><strong>Enter</strong>で回答確定／<strong>Backspace</strong>で修正</li>
-            <li>不正解は同じ問題を再挑戦</li>
-            <li>2〜8文字すべて正解で完了（40秒）</li>
-          </ul>
+          <table class="excel-table compact-table ranking-table">
+            <thead>
+              <tr>
+                <th scope="col">順位</th>
+                <th scope="col">ユーザー名</th>
+                <th scope="col">最高評価</th>
+              </tr>
+            </thead>
+            <tbody id="worldRankingBody">
+              <tr>
+                <td colspan="3" class="ranking-unimplemented">読み込み中...</td>
+              </tr>
+            </tbody>
+          </table>
         </section>
       </aside>
     </main>
@@ -197,6 +218,6 @@
     </footer>
   </div>
 
-  <script type="module" src="./js/game.js?v=20270101e"></script>
+  <script type="module" src="./js/game.js?v=20270101f"></script>
 </body>
 </html>
