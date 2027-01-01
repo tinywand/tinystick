@@ -1,1 +1,810 @@
+/* ==========================================================================
+   DX能力向上システム 共通スタイル＆テーマ管理
+   - body[data-theme="excel"] : レベル1用のExcel・事務ソフト風無骨デザイン
+   - 将来、高レベル用に data-theme を追加してデザインを切り替え可能
+   ========================================================================== */
 
+:root {
+  --font-ui: "Yu Gothic UI", "Meiryo", "Hiragino Kaku Gothic ProN", sans-serif;
+  --font-mono: "Consolas", "MS Gothic", "Menlo", monospace;
+}
+
+/* レベル1：Excel・事務ソフト風テーマ */
+body[data-theme="excel"] {
+  --accent: #217346;
+  --accent-dark: #185c37;
+  --accent-soft: #e6f2eb;
+  --bg-app: #d8d8d8;
+  --bg-surface: #ffffff;
+  --bg-header: #f3f3f3;
+  --bg-sub: #ebebeb;
+  --border-grid: #bfbfbf;
+  --border-strong: #8c8c8c;
+  --text-main: #1f1f1f;
+  --text-muted: #595959;
+  --warn-bg: #fff4ce;
+  --warn-border: #d8a600;
+  --warn-text: #5c4300;
+  --error-bg: #fde7e9;
+  --error-text: #a4262c;
+  --ok-bg: #dff6dd;
+  --ok-text: #107c10;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-family: var(--font-ui);
+  color: var(--text-main);
+  background: var(--bg-app);
+  line-height: 1.45;
+}
+
+/* ウィンドウ外枠 */
+.excel-window {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: var(--bg-surface);
+}
+
+.excel-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  background: var(--accent);
+  color: #ffffff;
+  border-bottom: 1px solid var(--accent-dark);
+}
+
+.titlebar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.titlebar-left h1 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  background: #ffffff;
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 12px;
+  border: 1px solid var(--accent-dark);
+  flex-shrink: 0;
+}
+
+.titlebar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.user-chip {
+  padding: 2px 8px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.titlebar-btn,
+.titlebar-link {
+  display: inline-block;
+  padding: 3px 9px;
+  font-size: 12px;
+  font-family: inherit;
+  color: #ffffff;
+  background: var(--accent-dark);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.titlebar-btn:hover,
+.titlebar-link:hover {
+  background: #12482b;
+}
+
+/* 数式バー */
+.formula-bar {
+  display: flex;
+  align-items: stretch;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border-strong);
+  font-size: 13px;
+}
+
+.name-box {
+  min-width: 190px;
+  padding: 5px 10px;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-grid);
+  font-weight: 600;
+}
+
+.fx-label {
+  padding: 5px 10px;
+  color: var(--text-muted);
+  font-style: italic;
+  font-weight: 700;
+  border-right: 1px solid var(--border-grid);
+  background: var(--bg-header);
+}
+
+.formula-content {
+  flex: 1;
+  padding: 5px 10px;
+  background: var(--bg-surface);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-main);
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+/* 共通シートカード・表・ボタン */
+.sheet-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-grid);
+}
+
+.sheet-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border-grid);
+}
+
+.sheet-card-header h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.cell-ref {
+  display: inline-block;
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: var(--bg-sub);
+  border: 1px solid var(--border-grid);
+  color: var(--text-muted);
+}
+
+.excel-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.excel-table th,
+.excel-table td {
+  padding: 6px 8px;
+  border: 1px solid var(--border-grid);
+  text-align: left;
+}
+
+.excel-table thead th,
+.excel-table tbody th {
+  background: var(--bg-header);
+  font-weight: 600;
+}
+
+.num-cell {
+  text-align: right !important;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ranking-unimplemented {
+  text-align: center !important;
+  color: var(--text-muted);
+  padding: 12px 8px !important;
+}
+
+.sheet-footnote {
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: #fafafa;
+}
+
+.excel-input {
+  width: 100%;
+  padding: 7px 10px;
+  font-size: 15px;
+  font-family: inherit;
+  color: var(--text-main);
+  background: #ffffff;
+  border: 1px solid var(--border-strong);
+  border-radius: 0;
+  outline: none;
+}
+
+.excel-input:focus {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.excel-input:disabled {
+  background: #f0f0f0;
+  color: #777777;
+  cursor: not-allowed;
+}
+
+.excel-btn {
+  padding: 7px 18px;
+  font-size: 13px;
+  font-family: inherit;
+  font-weight: 600;
+  color: var(--text-main);
+  background: var(--bg-header);
+  border: 1px solid var(--border-strong);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.excel-btn:hover:not(:disabled) {
+  background: #e2e2e2;
+}
+
+.excel-btn:disabled {
+  color: #888888;
+  background: #f3f3f3;
+  border-color: #cccccc;
+  cursor: not-allowed;
+}
+
+.excel-btn-primary {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent-dark);
+}
+
+.excel-btn-primary:hover:not(:disabled) {
+  background: var(--accent-dark);
+}
+
+/* 入口ページ（index.html） */
+.entry-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: #efefef;
+}
+
+.entry-card {
+  width: 100%;
+  max-width: 460px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.entry-content {
+  padding: 18px 16px;
+}
+
+.entry-note {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.form-label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.form-error {
+  margin: 0 0 12px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--error-text);
+  background: var(--error-bg);
+  border: 1px solid #f1aeb5;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* メイン演習画面（main.html） */
+.workbook-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: 0;
+  background: var(--bg-app);
+}
+
+.sidebar-sheets {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  background: #ececec;
+  border-right: 1px solid var(--border-strong);
+}
+
+.guide-list {
+  margin: 0;
+  padding: 10px 12px 10px 26px;
+  font-size: 12px;
+  color: var(--text-main);
+}
+
+.guide-list li + li {
+  margin-top: 5px;
+}
+
+.main-sheet {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  min-width: 0;
+}
+
+.col-headers {
+  display: grid;
+  grid-template-columns: 42px 84px 1fr 1fr;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border-grid);
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.col-headers span {
+  padding: 3px 0;
+  border-right: 1px solid var(--border-grid);
+}
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(150px, 200px)) 1fr;
+  border-bottom: 1px solid var(--border-grid);
+}
+
+.metric-cell {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  border-right: 1px solid var(--border-grid);
+  background: #fcfcfc;
+}
+
+.metric-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.metric-value {
+  font-size: 20px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-time {
+  color: var(--accent-dark);
+}
+
+.metric-progress {
+  font-family: var(--font-ui);
+  font-size: 16px;
+  margin-top: 3px;
+}
+
+/* 文字数ステップ帯 */
+.step-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-bottom: 1px solid var(--border-grid);
+  background: var(--bg-header);
+}
+
+.step-cell {
+  padding: 5px 4px;
+  font-size: 12px;
+  text-align: center;
+  border-right: 1px solid var(--border-grid);
+  color: var(--text-muted);
+}
+
+.step-cell.is-current {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.step-cell.is-done {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+/* CapsLock警告 */
+.capslock-warning {
+  padding: 8px 12px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border-bottom: 1px solid var(--warn-border);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* 出題・入力エリア */
+.exercise-box {
+  border-bottom: 1px solid var(--border-grid);
+}
+
+.exercise-row {
+  display: grid;
+  grid-template-columns: 42px 84px minmax(0, 1fr);
+  border-bottom: 1px solid var(--border-grid);
+}
+
+.exercise-row:last-child {
+  border-bottom: none;
+}
+
+.row-index {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-header);
+  border-right: 1px solid var(--border-grid);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.row-label {
+  display: flex;
+  align-items: center;
+  padding: 10px;
+  background: #f8f8f8;
+  border-right: 1px solid var(--border-grid);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.question-cell {
+  padding: 24px 16px;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  background: #ffffff;
+  min-height: 98px;
+  display: flex;
+  align-items: center;
+}
+
+.question-cell.is-placeholder {
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: normal;
+  color: var(--text-muted);
+}
+
+.input-cell {
+  padding: 12px 16px;
+  background: #ffffff;
+}
+
+.answer-input {
+  font-size: 28px;
+  letter-spacing: 0.14em;
+  padding: 10px 12px;
+}
+
+.feedback-cell {
+  padding: 10px 16px;
+  font-size: 13px;
+  background: #fafafa;
+  color: var(--text-main);
+}
+
+.feedback-cell[data-type="success"] {
+  background: var(--ok-bg);
+  color: var(--ok-text);
+  font-weight: 600;
+}
+
+.feedback-cell[data-type="error"],
+.feedback-cell[data-type="timeout"] {
+  background: var(--error-bg);
+  color: var(--error-text);
+  font-weight: 600;
+}
+
+.control-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: #f8f8f8;
+  border-bottom: 1px solid var(--border-grid);
+}
+
+/* 結果パネル */
+.result-panel {
+  margin: 14px 16px;
+  border: 1px solid var(--border-strong);
+}
+
+.result-status-cell[data-cleared="true"] {
+  color: var(--ok-text);
+  font-weight: 700;
+}
+
+.result-status-cell[data-cleared="false"] {
+  color: var(--error-text);
+  font-weight: 700;
+}
+
+.result-score-cell {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--accent-dark);
+}
+
+/* 下部シートタブ風レベル選択 */
+.sheet-tabs-bar {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 0;
+  background: #e6e6e6;
+  border-top: 1px solid var(--border-grid);
+  overflow-x: auto;
+}
+
+.sheet-tabs-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  padding-bottom: 6px;
+}
+
+.level-tab-list {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.level-tab {
+  padding: 5px 9px;
+  font-size: 11px;
+  font-family: inherit;
+  background: #dcdcdc;
+  color: var(--text-main);
+  border: 1px solid var(--border-grid);
+  border-bottom: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.level-tab.is-active {
+  background: #ffffff;
+  color: var(--accent-dark);
+  font-weight: 700;
+  border-top: 2px solid var(--accent);
+}
+
+.level-tab.is-locked {
+  color: #7a7a7a;
+  background: #e9e9e9;
+  cursor: not-allowed;
+}
+
+/* ステータスバー */
+.excel-statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 12px;
+  font-size: 12px;
+  background: var(--accent);
+  color: #ffffff;
+  border-top: 1px solid var(--accent-dark);
+}
+
+/* ==========================================================================
+   3秒未満クリア時の強制転送先（penalty.html）
+   ========================================================================== */
+body.page-penalty {
+  background: #0b0b0d;
+  color: #f4f4f4;
+  font-family: var(--font-mono);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 20px;
+}
+
+.penalty-screen {
+  width: 100%;
+  max-width: 720px;
+  background: #14090b;
+  border: 2px solid #cc1f1f;
+  box-shadow: 0 0 36px rgba(204, 31, 31, 0.35);
+}
+
+.penalty-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: #a80f0f;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.penalty-blink {
+  animation: penaltyBlink 1s steps(2, start) infinite;
+}
+
+@keyframes penaltyBlink {
+  to {
+    opacity: 0.25;
+  }
+}
+
+.penalty-body {
+  padding: 24px 22px;
+}
+
+.penalty-title {
+  margin: 0 0 10px;
+  font-size: 26px;
+  color: #ff4d4d;
+  letter-spacing: 0.04em;
+}
+
+.penalty-subtitle {
+  margin: 0 0 22px;
+  font-size: 16px;
+  color: #ffe2e2;
+}
+
+.penalty-progress-box {
+  margin-bottom: 18px;
+}
+
+.penalty-progress-label {
+  margin-bottom: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.penalty-progress-track {
+  width: 100%;
+  height: 22px;
+  background: #2b1417;
+  border: 1px solid #ff4d4d;
+}
+
+.penalty-progress-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #b80f0f, #ff3b3b);
+}
+
+.penalty-log {
+  margin: 0 0 20px;
+  padding: 12px;
+  height: 128px;
+  overflow-y: auto;
+  background: #080809;
+  border: 1px solid #592020;
+  color: #d7d7d7;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.penalty-complete {
+  padding: 18px;
+  background: #1d1113;
+  border: 1px solid #ff6b6b;
+  text-align: center;
+}
+
+.penalty-complete-msg {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.penalty-vow-msg {
+  margin: 0 0 18px;
+  font-size: 16px;
+  color: #ffd5d5;
+}
+
+.penalty-btn {
+  padding: 10px 40px;
+  font-size: 16px;
+  font-family: inherit;
+  font-weight: 700;
+  color: #ffffff;
+  background: #c61b1b;
+  border: 1px solid #ff8c8c;
+  cursor: pointer;
+}
+
+.penalty-btn:hover {
+  background: #e02424;
+}
+
+/* レスポンシブ調整 */
+@media (max-width: 900px) {
+  .workbook-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar-sheets {
+    border-right: none;
+    border-bottom: 1px solid var(--border-strong);
+  }
+
+  .metrics-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .metric-wide {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--border-grid);
+  }
+
+  .question-cell {
+    font-size: 30px;
+  }
+
+  .answer-input {
+    font-size: 22px;
+  }
+}

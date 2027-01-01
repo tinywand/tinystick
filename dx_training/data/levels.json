@@ -1,1 +1,15 @@
-
+{
+  "levels": [
+    {
+      "level": 1,
+      "name": "ぼいん入力演習",
+      "mode": "mode1",
+      "theme": "excel",
+      "timeLimitSec": 40,
+      "minLength": 2,
+      "maxLength": 8,
+      "questionSource": "random_vowels",
+      "unlockedByDefault": true
+    }
+  ]
+}

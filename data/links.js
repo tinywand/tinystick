@@ -12,7 +12,7 @@ const LINKS = [
     {category: "業務", name: "NASフォルダ（例）", keywords: ["nas","共有","資料"], url: "\\\\nas\\share\\folder", nas: true },
   
  　// DX
-  　{category: "DX",name: "DX能力向上システム",keywords: ["dx","タイピング","スキル","訓練","ゲーム"],url: "sushida/"},
+  　{category: "DX",name: "DX能力向上システム",keywords: ["dx","タイピング","スキル","訓練","ゲーム"],url: "../dx_training/"},
 
 　// NAS
 　  {category: "共有フォルダ",name: "消防日誌フォルダ",keywords: ["日誌","消防日誌","共有","nas","フォルダ"],url: "\\LS710DAD9\share",nas: true},

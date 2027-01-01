@@ -1,1 +1,398 @@
+/**
+ * DX能力向上システム 全体制御（main.html用）
+ * - レベル設定（levels.json）の読み込みとテーマ切替
+ * - ユーザー情報・評価サマリー・ランキング欄の表示
+ * - 選択レベルに応じたモードモジュール（現在 mode1）の起動・制御
+ */
 
+import { logout, requireUser } from "./auth.js";
+import { getTopRanking, getUserScoreSummary, saveScore } from "./score.js";
+import {
+  convertVowelRomajiToHiragana,
+  createMode1Session,
+  detectCapsLockState,
+} from "./models/mode1.js";
+
+const TOTAL_LEVEL_COUNT = 8;
+
+const dom = {
+  usernameDisplay: document.getElementById("usernameDisplay"),
+  bestScoreDisplay: document.getElementById("bestScoreDisplay"),
+  lastScoreDisplay: document.getElementById("lastScoreDisplay"),
+  rankingBody: document.getElementById("rankingBody"),
+  levelList: document.getElementById("levelList"),
+  logoutBtn: document.getElementById("logoutBtn"),
+
+  activeLevelLabel: document.getElementById("activeLevelLabel"),
+  formulaText: document.getElementById("formulaText"),
+  remainingTimeDisplay: document.getElementById("remainingTimeDisplay"),
+  elapsedTimeDisplay: document.getElementById("elapsedTimeDisplay"),
+  progressText: document.getElementById("progressText"),
+  progressCells: document.getElementById("progressCells"),
+
+  capsLockWarning: document.getElementById("capsLockWarning"),
+  questionDisplay: document.getElementById("questionDisplay"),
+  answerInput: document.getElementById("answerInput"),
+  feedbackDisplay: document.getElementById("feedbackDisplay"),
+
+  startBtn: document.getElementById("startBtn"),
+  abortBtn: document.getElementById("abortBtn"),
+
+  resultPanel: document.getElementById("resultPanel"),
+  resultStatus: document.getElementById("resultStatus"),
+  resultElapsed: document.getElementById("resultElapsed"),
+  resultScore: document.getElementById("resultScore"),
+  resultNote: document.getElementById("resultNote"),
+
+  statusBarState: document.getElementById("statusBarState"),
+  statusBarDetail: document.getElementById("statusBarDetail"),
+};
+
+let currentUser = null;
+let levelsConfig = [];
+let activeLevelConfig = null;
+let activeSession = null;
+let isComposing = false;
+
+function formatScore(value) {
+  return typeof value === "number" ? `${value} 点` : "---";
+}
+
+function formatSeconds(sec) {
+  return `${Number(sec).toFixed(2)} 秒`;
+}
+
+function setFeedback(type, message) {
+  dom.feedbackDisplay.textContent = message;
+  dom.feedbackDisplay.dataset.type = type || "idle";
+}
+
+function setCapsLockWarning(isOn) {
+  if (isOn === null) return;
+  dom.capsLockWarning.hidden = !isOn;
+}
+
+function renderProgressCells(minLength, maxLength, currentLength, completedAll = false) {
+  dom.progressCells.innerHTML = "";
+  for (let len = minLength; len <= maxLength; len += 1) {
+    const cell = document.createElement("div");
+    cell.className = "step-cell";
+    cell.textContent = `${len}文字`;
+    if (completedAll || len < currentLength) {
+      cell.classList.add("is-done");
+    } else if (len === currentLength) {
+      cell.classList.add("is-current");
+    }
+    dom.progressCells.appendChild(cell);
+  }
+}
+
+function formatLevelTitle(levelCfg) {
+  if (levelCfg.name) {
+    return `レベル${levelCfg.level}：${levelCfg.name}`;
+  }
+  return `レベル${levelCfg.level}`;
+}
+
+async function refreshScoreSummary() {
+  const summary = await getUserScoreSummary(currentUser.id);
+  dom.bestScoreDisplay.textContent = formatScore(summary.bestScore);
+  dom.lastScoreDisplay.textContent = formatScore(summary.lastScore);
+}
+
+async function refreshRanking() {
+  const ranking = await getTopRanking(3);
+  dom.rankingBody.innerHTML = "";
+
+  if (!ranking.implemented) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 3;
+    td.className = "ranking-unimplemented";
+    td.textContent = `${ranking.message}（Supabase連動後に表示）`;
+    tr.appendChild(td);
+    dom.rankingBody.appendChild(tr);
+    return;
+  }
+
+  for (let rank = 1; rank <= 3; rank += 1) {
+    const item = ranking.items[rank - 1];
+    const tr = document.createElement("tr");
+    const rankTd = document.createElement("td");
+    const nameTd = document.createElement("td");
+    const scoreTd = document.createElement("td");
+
+    rankTd.textContent = `${rank}位`;
+    nameTd.textContent = item ? item.username : "---";
+    scoreTd.textContent = item ? formatScore(item.bestScore) : "---";
+
+    tr.append(rankTd, nameTd, scoreTd);
+    dom.rankingBody.appendChild(tr);
+  }
+}
+
+function renderLevelList() {
+  dom.levelList.innerHTML = "";
+  const configMap = new Map(levelsConfig.map((cfg) => [cfg.level, cfg]));
+
+  for (let lv = 1; lv <= TOTAL_LEVEL_COUNT; lv += 1) {
+    const cfg = configMap.get(lv);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "level-tab";
+
+    if (cfg) {
+      button.textContent = formatLevelTitle(cfg);
+      if (activeLevelConfig && activeLevelConfig.level === cfg.level) {
+        button.classList.add("is-active");
+      }
+      button.addEventListener("click", () => {
+        if (activeSession && activeSession.getStatus() === "running") {
+          return;
+        }
+        selectLevel(cfg);
+      });
+    } else {
+      button.textContent = `レベル${lv}（準備中）`;
+      button.disabled = true;
+      button.classList.add("is-locked");
+    }
+
+    dom.levelList.appendChild(button);
+  }
+}
+
+function resetStageUI(levelCfg) {
+  const title = formatLevelTitle(levelCfg);
+  dom.activeLevelLabel.textContent = title;
+  dom.formulaText.textContent = `=DX_TRAINING("${title}", 制限時間:${levelCfg.timeLimitSec}秒, ${levelCfg.minLength}〜${levelCfg.maxLength}文字)`;
+  dom.remainingTimeDisplay.textContent = formatSeconds(levelCfg.timeLimitSec);
+  dom.elapsedTimeDisplay.textContent = formatSeconds(0);
+  dom.progressText.textContent = `待機中（${levelCfg.minLength}文字〜${levelCfg.maxLength}文字）`;
+  renderProgressCells(levelCfg.minLength, levelCfg.maxLength, 0, false);
+
+  dom.questionDisplay.textContent = "「演習開始」を押すと出題されます";
+  dom.questionDisplay.classList.add("is-placeholder");
+  dom.answerInput.value = "";
+  dom.answerInput.disabled = true;
+  dom.startBtn.disabled = false;
+  dom.startBtn.textContent = "演習開始";
+  dom.abortBtn.disabled = true;
+  dom.resultPanel.hidden = true;
+
+  setFeedback("idle", "母音（a / i / u / e / o）を入力し、Enterキーで確定します。");
+  dom.statusBarState.textContent = "準備完了";
+  dom.statusBarDetail.textContent = `制限時間 ${levelCfg.timeLimitSec}.00 秒`;
+}
+
+function selectLevel(levelCfg) {
+  if (activeSession) {
+    activeSession.stop();
+    activeSession = null;
+  }
+  activeLevelConfig = levelCfg;
+  document.body.dataset.theme = levelCfg.theme || "excel";
+  renderLevelList();
+  resetStageUI(levelCfg);
+}
+
+function startActiveLevel() {
+  if (!activeLevelConfig) return;
+
+  if (activeSession) {
+    activeSession.stop();
+    activeSession = null;
+  }
+
+  if (activeLevelConfig.mode !== "mode1") {
+    setFeedback("error", "このレベルは現在準備中です。");
+    return;
+  }
+
+  dom.resultPanel.hidden = true;
+  dom.questionDisplay.classList.remove("is-placeholder");
+  dom.answerInput.disabled = false;
+  dom.answerInput.value = "";
+  dom.startBtn.disabled = true;
+  dom.abortBtn.disabled = false;
+  dom.statusBarState.textContent = "演習中";
+
+  activeSession = createMode1Session(activeLevelConfig, {
+    onStateChange(state) {
+      dom.questionDisplay.textContent = state.question;
+      dom.progressText.textContent = `${state.currentLength}文字（${state.stepIndex} / ${state.totalSteps}）`;
+      renderProgressCells(
+        state.minLength,
+        state.maxLength,
+        state.currentLength,
+        state.status === "finished" && state.feedbackType === "success"
+      );
+
+      if (state.clearInput) {
+        dom.answerInput.value = "";
+      }
+      if (state.feedbackMessage) {
+        setFeedback(state.feedbackType, state.feedbackMessage);
+      }
+      if (state.status === "running") {
+        dom.statusBarDetail.textContent = `現在 ${state.currentLength}文字 入力中`;
+        dom.answerInput.focus();
+      }
+    },
+    onTimerTick({ elapsedSec, remainingSec }) {
+      dom.elapsedTimeDisplay.textContent = formatSeconds(elapsedSec);
+      dom.remainingTimeDisplay.textContent = formatSeconds(remainingSec);
+    },
+    onCheatDetected() {
+      dom.answerInput.disabled = true;
+      dom.abortBtn.disabled = true;
+      // 評価は保存せず、ペナルティ画面へ強制転送
+      window.location.replace("./penalty.html");
+    },
+    async onFinish(result) {
+      dom.answerInput.disabled = true;
+      dom.startBtn.disabled = false;
+      dom.startBtn.textContent = "もう一度演習する";
+      dom.abortBtn.disabled = true;
+      dom.statusBarState.textContent = result.cleared ? "完了" : "時間切れ";
+      dom.statusBarDetail.textContent = `評価 ${result.score} 点`;
+
+      const saved = await saveScore({
+        userId: currentUser.id,
+        username: currentUser.username,
+        level: activeLevelConfig.level,
+        score: result.score,
+        elapsedSec: result.elapsedSec,
+        cleared: result.cleared,
+      });
+      await refreshScoreSummary();
+
+      dom.resultPanel.hidden = false;
+      dom.resultStatus.textContent = result.cleared ? "クリア" : "時間切れ";
+      dom.resultStatus.dataset.cleared = result.cleared ? "true" : "false";
+      dom.resultElapsed.textContent = formatSeconds(result.elapsedSec);
+      dom.resultScore.textContent = `${result.score} 点`;
+
+      if (result.cleared) {
+        const bestNote = saved.isNewBest ? " / 最高評価を更新しました。" : "";
+        dom.resultNote.textContent = `計算対象秒数：${result.flooredSec}秒（小数点以下切り捨て）${bestNote}`;
+      } else {
+        dom.resultNote.textContent = "制限時間（40.00秒）を超過したため評価は0点です。";
+      }
+    },
+  });
+
+  activeSession.start();
+  dom.answerInput.focus();
+}
+
+function abortActiveLevel() {
+  if (activeSession) {
+    activeSession.stop();
+    activeSession = null;
+  }
+  if (activeLevelConfig) {
+    resetStageUI(activeLevelConfig);
+    setFeedback("idle", "演習を中断しました。");
+  }
+}
+
+function bindInputEvents() {
+  dom.answerInput.addEventListener("compositionstart", () => {
+    isComposing = true;
+  });
+
+  dom.answerInput.addEventListener("compositionend", () => {
+    isComposing = false;
+    applyLiveVowelDisplay();
+  });
+
+  dom.answerInput.addEventListener("input", () => {
+    if (isComposing) return;
+    applyLiveVowelDisplay();
+  });
+
+  dom.answerInput.addEventListener("keydown", (event) => {
+    setCapsLockWarning(detectCapsLockState(event));
+
+    if (event.key === "Enter") {
+      if (event.isComposing || isComposing || event.keyCode === 229) {
+        return;
+      }
+      event.preventDefault();
+      if (activeSession && activeSession.getStatus() === "running") {
+        applyLiveVowelDisplay();
+        activeSession.submitAnswer(dom.answerInput.value);
+      }
+    }
+  });
+
+  dom.answerInput.addEventListener("keyup", (event) => {
+    setCapsLockWarning(detectCapsLockState(event));
+  });
+
+  window.addEventListener("keydown", (event) => {
+    setCapsLockWarning(detectCapsLockState(event));
+  });
+
+  window.addEventListener("keyup", (event) => {
+    setCapsLockWarning(detectCapsLockState(event));
+  });
+}
+
+function applyLiveVowelDisplay() {
+  const original = dom.answerInput.value;
+  const converted = convertVowelRomajiToHiragana(original);
+  if (converted !== original) {
+    const start = dom.answerInput.selectionStart;
+    const end = dom.answerInput.selectionEnd;
+    dom.answerInput.value = converted;
+    if (typeof start === "number" && typeof end === "number") {
+      dom.answerInput.setSelectionRange(start, end);
+    }
+  }
+}
+
+async function init() {
+  currentUser = requireUser("./index.html");
+  if (!currentUser) return;
+
+  dom.usernameDisplay.textContent = currentUser.username;
+
+  dom.logoutBtn.addEventListener("click", () => {
+    if (activeSession) activeSession.stop();
+    logout();
+    window.location.href = "./index.html";
+  });
+
+  dom.startBtn.addEventListener("click", startActiveLevel);
+  dom.abortBtn.addEventListener("click", abortActiveLevel);
+  bindInputEvents();
+
+  await Promise.all([refreshScoreSummary(), refreshRanking()]);
+
+  try {
+    const res = await fetch("./data/levels.json", { cache: "no-store" });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const json = await res.json();
+    levelsConfig = Array.isArray(json.levels) ? json.levels : [];
+  } catch (err) {
+    console.error("Failed to load levels.json", err);
+    setFeedback("error", "レベル設定（levels.json）の読み込みに失敗しました。");
+    dom.startBtn.disabled = true;
+    return;
+  }
+
+  const level1 = levelsConfig.find((cfg) => cfg.level === 1) || levelsConfig[0];
+  if (!level1) {
+    setFeedback("error", "有効なレベル設定が見つかりません。");
+    dom.startBtn.disabled = true;
+    return;
+  }
+
+  selectLevel(level1);
+}
+
+init();

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>警告｜セキュリティ異常検知</title>
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body class="page-penalty">
+  <main class="penalty-screen" role="alertdialog" aria-labelledby="penaltyTitle" aria-describedby="penaltyDesc">
+    <div class="penalty-header">
+      <span class="penalty-code">ERR_SECURITY_VIOLATION_0x03</span>
+      <span class="penalty-blink">CRITICAL ALERT</span>
+    </div>
+
+    <div class="penalty-body">
+      <h1 id="penaltyTitle" class="penalty-title">チートの使用を検知しました。</h1>
+      <p id="penaltyDesc" class="penalty-subtitle">
+        ※ペナルティとしてご使用のPCを初期化いたします。
+      </p>
+
+      <div class="penalty-progress-box">
+        <div class="penalty-progress-label">
+          <span id="progressStatusText">初期化中… 0%</span>
+        </div>
+        <div class="penalty-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressTrack">
+          <div id="progressBar" class="penalty-progress-fill"></div>
+        </div>
+      </div>
+
+      <pre id="penaltyLog" class="penalty-log" aria-live="off">[SYSTEM] 入力速度異常を検知しました（3.00秒未満）。
+[SYSTEM] セキュリティプロトコルを起動しています...</pre>
+
+      <section id="completeBox" class="penalty-complete" hidden>
+        <p class="penalty-complete-msg">初期化が完了しました。</p>
+        <p class="penalty-vow-msg">二度とチートは使わないと誓いますか？</p>
+        <div class="penalty-actions">
+          <button id="vowYesBtn" type="button" class="penalty-btn">はい</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const DURATION_MS = 5000;
+      const statusText = document.getElementById("progressStatusText");
+      const progressBar = document.getElementById("progressBar");
+      const progressTrack = document.getElementById("progressTrack");
+      const logEl = document.getElementById("penaltyLog");
+      const completeBox = document.getElementById("completeBox");
+      const yesBtn = document.getElementById("vowYesBtn");
+
+      const logMilestones = [
+        { pct: 15, text: "[SYSTEM] ローカル構成領域をロックしました。" },
+        { pct: 35, text: "[SYSTEM] ユーザー環境データを走査しています..." },
+        { pct: 60, text: "[SYSTEM] システムボリュームを初期化しています..." },
+        { pct: 85, text: "[SYSTEM] 初期設定イメージを書き戻しています..." },
+        { pct: 100, text: "[SYSTEM] 全工程が完了しました。" },
+      ];
+
+      let nextLogIndex = 0;
+      const startTime = performance.now();
+
+      function tick(now) {
+        const elapsed = now - startTime;
+        const ratio = Math.min(1, elapsed / DURATION_MS);
+        const pct = Math.floor(ratio * 100);
+
+        statusText.textContent = `初期化中… ${pct}%`;
+        progressBar.style.width = `${pct}%`;
+        progressTrack.setAttribute("aria-valuenow", String(pct));
+
+        while (nextLogIndex < logMilestones.length && pct >= logMilestones[nextLogIndex].pct) {
+          logEl.textContent += `\n${logMilestones[nextLogIndex].text}`;
+          logEl.scrollTop = logEl.scrollHeight;
+          nextLogIndex += 1;
+        }
+
+        if (ratio < 1) {
+          window.requestAnimationFrame(tick);
+        } else {
+          statusText.textContent = "初期化中… 100%";
+          completeBox.hidden = false;
+          yesBtn.focus();
+        }
+      }
+
+      yesBtn.addEventListener("click", () => {
+        window.location.href = "./main.html";
+      });
+
+      window.requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

@@ -1,1 +1,92 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DX能力向上システム｜利用者確認</title>
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body data-theme="excel" class="page-entry">
+  <div class="excel-window entry-window">
+    <header class="excel-titlebar">
+      <div class="titlebar-left">
+        <span class="app-badge" aria-hidden="true">DX</span>
+        <h1>DX能力向上システム</h1>
+      </div>
+      <div class="titlebar-right">
+        <a class="titlebar-link" href="../index.html">ホームへ戻る</a>
+      </div>
+    </header>
 
+    <main class="entry-body">
+      <section class="sheet-card entry-card" aria-labelledby="entryHeading">
+        <div class="sheet-card-header">
+          <span class="cell-ref">A1</span>
+          <h2 id="entryHeading">利用者名の入力</h2>
+        </div>
+
+        <div class="entry-content">
+          <p class="entry-note">
+            演習を開始する利用者名を入力してください。<br>
+            ※現在は先行公開版のため、パスワード・管理キーなしで開始できます（認証機能は順次連動予定です）。
+          </p>
+
+          <form id="entryForm" class="entry-form" novalidate>
+            <div class="form-row">
+              <label for="usernameInput" class="form-label">ユーザー名</label>
+              <input
+                id="usernameInput"
+                name="username"
+                type="text"
+                class="excel-input"
+                maxlength="24"
+                autocomplete="username"
+                placeholder="例：山田太郎"
+                required
+              >
+            </div>
+
+            <p id="entryError" class="form-error" role="alert" hidden></p>
+
+            <div class="form-actions">
+              <button type="submit" class="excel-btn excel-btn-primary">演習画面へ進む</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <footer class="excel-statusbar">
+      <span>準備完了</span>
+      <span>Pj tinywand / DX能力向上システム</span>
+    </footer>
+  </div>
+
+  <script type="module">
+    import { getCurrentUser, loginWithUsername } from "./js/auth.js";
+
+    const form = document.getElementById("entryForm");
+    const input = document.getElementById("usernameInput");
+    const errorEl = document.getElementById("entryError");
+
+    const existing = getCurrentUser();
+    if (existing) {
+      input.value = existing.username;
+    }
+    input.focus();
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const result = loginWithUsername(input.value);
+      if (!result.ok) {
+        errorEl.textContent = result.error;
+        errorEl.hidden = false;
+        input.focus();
+        return;
+      }
+      errorEl.hidden = true;
+      window.location.href = "./main.html";
+    });
+  </script>
+</body>
+</html>
