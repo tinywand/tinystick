@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>DX能力向上システム｜演習画面</title>
-  <link rel="stylesheet" href="./css/style.css">
+  <link rel="stylesheet" href="./css/style.css?v=20270101">
 </head>
 <body data-theme="excel" class="page-main">
   <div class="excel-window main-window">
@@ -16,7 +16,7 @@
       </div>
       <div class="titlebar-right">
         <span class="user-chip">利用者：<strong id="usernameDisplay">---</strong></span>
-        <button id="logoutBtn" type="button" class="titlebar-btn">利用者変更</button>
+        <button id="logoutBtn" type="button" class="titlebar-btn">ログアウト</button>
         <a class="titlebar-link" href="../index.html">ホームへ戻る</a>
       </div>
     </header>
@@ -149,7 +149,7 @@
               </tr>
             </tbody>
           </table>
-          <p class="sheet-footnote">※現在は端末内ブラウザに一時保存</p>
+          <p class="sheet-footnote">※評価記録はアカウントに保存されます</p>
         </section>
 
         <section class="sheet-card" aria-labelledby="rankingHeading">
@@ -161,13 +161,13 @@
             <thead>
               <tr>
                 <th scope="col">順位</th>
-                <th scope="col">ユーザーID</th>
+                <th scope="col">ユーザー名</th>
                 <th scope="col">最高評価</th>
               </tr>
             </thead>
             <tbody id="rankingBody">
               <tr>
-                <td colspan="3" class="ranking-unimplemented">未実装（Supabase連動後に表示）</td>
+                <td colspan="3" class="ranking-unimplemented">読み込み中...</td>
               </tr>
             </tbody>
           </table>
@@ -195,6 +195,6 @@
     </footer>
   </div>
 
-  <script type="module" src="./js/game.js"></script>
+  <script type="module" src="./js/game.js?v=20270101"></script>
 </body>
 </html>

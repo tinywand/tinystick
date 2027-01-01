@@ -1,17 +1,17 @@
 /**
  * DX能力向上システム 全体制御（main.html用）
  * - レベル設定（levels.json）の読み込みとテーマ切替
- * - ユーザー情報・評価サマリー・ランキング欄の表示
+ * - Supabase認証済みユーザー情報・評価サマリー・上位3名ランキングの表示
  * - 選択レベルに応じたモードモジュール（現在 mode1）の起動・制御
  */
 
-import { logout, requireUser } from "./auth.js";
-import { getTopRanking, getUserScoreSummary, saveScore } from "./score.js";
+import { logout, requireAuthenticatedProfile } from "./auth.js?v=20270101";
+import { getTopRanking, getUserScoreSummary, saveScore } from "./score.js?v=20270101";
 import {
   convertVowelRomajiToHiragana,
   createMode1Session,
   detectCapsLockState,
-} from "./models/mode1.js";
+} from "./models/mode1.js?v=20270101";
 
 const TOTAL_LEVEL_COUNT = 8;
 const RESTART_COOLDOWN_MS = 5000;
@@ -97,7 +97,7 @@ function formatLevelTitle(levelCfg) {
 }
 
 async function refreshScoreSummary() {
-  const summary = await getUserScoreSummary(currentUser.id);
+  const summary = await getUserScoreSummary(currentUser.userId);
   dom.bestScoreDisplay.textContent = formatScore(summary.bestScore);
   dom.lastScoreDisplay.textContent = formatScore(summary.lastScore);
 }
@@ -106,27 +106,44 @@ async function refreshRanking() {
   const ranking = await getTopRanking(3);
   dom.rankingBody.innerHTML = "";
 
-  if (!ranking.implemented) {
+  if (!ranking.ok) {
     const tr = document.createElement("tr");
     const td = document.createElement("td");
     td.colSpan = 3;
     td.className = "ranking-unimplemented";
-    td.textContent = `${ranking.message}（Supabase連動後に表示）`;
+    td.textContent = ranking.message || "読み込み失敗";
     tr.appendChild(td);
     dom.rankingBody.appendChild(tr);
     return;
   }
 
-  for (let rank = 1; rank <= 3; rank += 1) {
-    const item = ranking.items[rank - 1];
+  if (ranking.items.length === 0) {
     const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 3;
+    td.className = "ranking-unimplemented";
+    td.textContent = "まだ記録がありません";
+    tr.appendChild(td);
+    dom.rankingBody.appendChild(tr);
+    return;
+  }
+
+  for (let idx = 0; idx < 3; idx += 1) {
+    const item = ranking.items[idx];
+    const tr = document.createElement("tr");
+    if (item && currentUser && item.displayName === currentUser.displayName) {
+      tr.classList.add("ranking-row-self");
+    }
+
     const rankTd = document.createElement("td");
     const nameTd = document.createElement("td");
     const scoreTd = document.createElement("td");
 
-    rankTd.textContent = `${rank}位`;
-    nameTd.textContent = item ? item.username : "---";
+    rankTd.textContent = `${idx + 1}位`;
+    nameTd.textContent = item ? item.displayName : "---";
+    nameTd.className = "ranking-name-cell";
     scoreTd.textContent = item ? formatScore(item.bestScore) : "---";
+    scoreTd.className = "num-cell";
 
     tr.append(rankTd, nameTd, scoreTd);
     dom.rankingBody.appendChild(tr);
@@ -185,7 +202,7 @@ function resetStageUI(levelCfg) {
 
   setFeedback("idle", "母音（a / i / u / e / o）を入力し、Enterキーで確定します。");
   dom.statusBarState.textContent = "準備完了";
-  dom.statusBarDetail.textContent = `制限時間 ${levelCfg.timeLimitSec}.00 秒`;
+  dom.statusBarDetail.textContent = `制限時間 ${formatSeconds(levelCfg.timeLimitSec)}`;
 }
 
 function selectLevel(levelCfg) {
@@ -263,21 +280,26 @@ function startActiveLevel() {
       dom.statusBarState.textContent = result.cleared ? "完了" : "時間切れ";
       dom.statusBarDetail.textContent = `評価 ${result.score} 点`;
 
-      const saved = await saveScore({
-        userId: currentUser.id,
-        username: currentUser.username,
-        level: activeLevelConfig.level,
-        score: result.score,
-        elapsedSec: result.elapsedSec,
-        cleared: result.cleared,
-      });
-      await refreshScoreSummary();
-
       dom.resultPanel.hidden = false;
       dom.resultStatus.textContent = result.cleared ? "クリア" : "時間切れ";
       dom.resultStatus.dataset.cleared = result.cleared ? "true" : "false";
       dom.resultElapsed.textContent = formatSeconds(result.elapsedSec);
       dom.resultScore.textContent = `${result.score} 点`;
+      dom.resultNote.textContent = "評価を保存しています...";
+
+      const saved = await saveScore({
+        level: activeLevelConfig.level,
+        score: result.score,
+        elapsedSec: result.elapsedSec,
+        cleared: result.cleared,
+      });
+
+      await Promise.all([refreshScoreSummary(), refreshRanking()]);
+
+      if (!saved.ok) {
+        dom.resultNote.textContent = `評価の保存に失敗しました（${saved.error || "通信エラー"}）。`;
+        return;
+      }
 
       if (result.cleared) {
         const bestNote = saved.isNewBest ? " / 最高評価を更新しました。" : "";
@@ -390,14 +412,14 @@ function applyLiveVowelDisplay() {
 }
 
 async function init() {
-  currentUser = requireUser("./index.html");
+  currentUser = await requireAuthenticatedProfile("./index.html");
   if (!currentUser) return;
 
-  dom.usernameDisplay.textContent = currentUser.username;
+  dom.usernameDisplay.textContent = currentUser.displayName;
 
-  dom.logoutBtn.addEventListener("click", () => {
+  dom.logoutBtn.addEventListener("click", async () => {
     if (activeSession) activeSession.stop();
-    logout();
+    await logout();
     window.location.href = "./index.html";
   });
 

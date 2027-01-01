@@ -1,95 +1,127 @@
 /**
- * 評価保存・取得モジュール（Supabase連動までの暫定実装）
- * - 最高評価・前回評価：ブラウザ内（localStorage）にユーザー別保存
- * - ランキング（上位3名）：Supabase連動までは「未実装」を返却
+ * DX能力向上システム 評価保存・ランキング取得モジュール（Supabase 連携）
+ * - 最高評価・前回評価の取得：dx_score_summaries（本人の行のみRLSでSELECT）
+ * - 評価記録（全プレイ履歴＋最高・前回更新）：dx_record_score RPC
+ * - 上位3名ランキング取得（同点時は先達成優先）：dx_get_top_ranking RPC
  */
 
-const STORAGE_KEY_SCORES = "dx_training_scores_v1";
-
-function loadAllScores() {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY_SCORES);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveAllScores(map) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY_SCORES, JSON.stringify(map));
-  } catch {
-    // ストレージ制限時は無視
-  }
-}
+import { supabase } from "./supabase-client.js?v=20270101";
 
 /**
- * 指定ユーザーの最高評価・前回評価を取得する
+ * ログイン中ユーザーの最高評価・前回評価を取得する
  * @param {string} userId
  * @returns {Promise<{ bestScore: number | null, lastScore: number | null }>}
  */
 export async function getUserScoreSummary(userId) {
-  const all = loadAllScores();
-  const record = all[userId];
-  if (!record || typeof record !== "object") {
+  try {
+    const { data, error } = await supabase
+      .from("dx_score_summaries")
+      .select("best_score, last_score")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (error || !data) {
+      return { bestScore: null, lastScore: null };
+    }
+
+    return {
+      bestScore: typeof data.best_score === "number" ? data.best_score : null,
+      lastScore: typeof data.last_score === "number" ? data.last_score : null,
+    };
+  } catch (err) {
+    console.error("getUserScoreSummary error:", err);
     return { bestScore: null, lastScore: null };
   }
-  return {
-    bestScore: typeof record.bestScore === "number" ? record.bestScore : null,
-    lastScore: typeof record.lastScore === "number" ? record.lastScore : null,
-  };
 }
 
 /**
- * 演習終了時の評価を保存する
- * - 最高評価：これまでの記録を上回った場合のみ更新
- * - 前回評価：終了ごとに更新
- * @param {{ userId: string, username: string, level: number, score: number, elapsedSec: number, cleared: boolean }} payload
- * @returns {Promise<{ bestScore: number, lastScore: number, isNewBest: boolean }>}
+ * 演習終了時の評価を Supabase に記録する（全プレイ履歴＋最高・前回評価更新）
+ * @param {{ level: number, score: number, elapsedSec: number, cleared: boolean }} payload
+ * @returns {Promise<{ ok: boolean, bestScore: number | null, lastScore: number | null, isNewBest: boolean, error?: string }>}
  */
 export async function saveScore(payload) {
-  const { userId, username, level, score, elapsedSec, cleared } = payload;
+  const { level, score, elapsedSec, cleared } = payload;
   const numericScore = Number.isFinite(score) ? Math.max(0, Math.floor(score)) : 0;
+  const numericElapsed = Number.isFinite(elapsedSec) ? Math.max(0, Number(elapsedSec.toFixed(2))) : 0;
 
-  const all = loadAllScores();
-  const prev = all[userId] && typeof all[userId] === "object" ? all[userId] : null;
-  const prevBest = prev && typeof prev.bestScore === "number" ? prev.bestScore : null;
+  try {
+    const { data, error } = await supabase.rpc("dx_record_score", {
+      p_level: level,
+      p_score: numericScore,
+      p_elapsed_sec: numericElapsed,
+      p_cleared: Boolean(cleared),
+    });
 
-  const isNewBest = prevBest === null || numericScore > prevBest;
-  const nextBest = isNewBest ? numericScore : prevBest;
+    if (error) {
+      console.error("dx_record_score error:", error);
+      return {
+        ok: false,
+        bestScore: null,
+        lastScore: numericScore,
+        isNewBest: false,
+        error: error.message || "評価の保存に失敗しました。",
+      };
+    }
 
-  all[userId] = {
-    userId,
-    username,
-    bestScore: nextBest,
-    lastScore: numericScore,
-    lastLevel: level,
-    lastElapsedSec: elapsedSec,
-    lastCleared: Boolean(cleared),
-    updatedAt: new Date().toISOString(),
-  };
-
-  saveAllScores(all);
-
-  return {
-    bestScore: nextBest,
-    lastScore: numericScore,
-    isNewBest,
-  };
+    const row = Array.isArray(data) ? data[0] : data;
+    return {
+      ok: true,
+      bestScore: typeof row?.best_score === "number" ? row.best_score : numericScore,
+      lastScore: typeof row?.last_score === "number" ? row.last_score : numericScore,
+      isNewBest: Boolean(row?.is_new_best),
+    };
+  } catch (err) {
+    console.error("saveScore exception:", err);
+    return {
+      ok: false,
+      bestScore: null,
+      lastScore: numericScore,
+      isNewBest: false,
+      error: "通信エラーにより評価を保存できませんでした。",
+    };
+  }
 }
 
 /**
- * 上位3名ランキングを取得する（Supabase連動時に実装予定）
+ * 上位ランキングを取得する（同点時は先に高評価を出した人優先）
  * @param {number} limit
- * @returns {Promise<{ implemented: boolean, message: string, items: Array<{ rank: number, username: string, bestScore: number }> }>}
+ * @returns {Promise<{ implemented: boolean, ok: boolean, message?: string, items: Array<{ rank: number, displayName: string, bestScore: number }> }>}
  */
 export async function getTopRanking(limit = 3) {
-  void limit;
-  return {
-    implemented: false,
-    message: "未実装",
-    items: [],
-  };
+  try {
+    const { data, error } = await supabase.rpc("dx_get_top_ranking", {
+      p_limit: limit,
+    });
+
+    if (error) {
+      console.error("dx_get_top_ranking error:", error);
+      return {
+        implemented: true,
+        ok: false,
+        message: "読み込み失敗",
+        items: [],
+      };
+    }
+
+    const rows = Array.isArray(data) ? data : [];
+    const items = rows.map((row, idx) => ({
+      rank: typeof row.rank === "number" ? row.rank : idx + 1,
+      displayName: String(row.display_name ?? "---"),
+      bestScore: typeof row.best_score === "number" ? row.best_score : 0,
+    }));
+
+    return {
+      implemented: true,
+      ok: true,
+      items,
+    };
+  } catch (err) {
+    console.error("getTopRanking exception:", err);
+    return {
+      implemented: true,
+      ok: false,
+      message: "通信エラー",
+      items: [],
+    };
+  }
 }

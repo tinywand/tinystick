@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DX能力向上システム｜利用者確認</title>
-  <link rel="stylesheet" href="./css/style.css">
+  <title>DX能力向上システム｜ログイン・新規登録</title>
+  <link rel="stylesheet" href="./css/style.css?v=20270101">
 </head>
 <body data-theme="excel" class="page-entry">
   <div class="excel-window entry-window">
@@ -21,72 +21,475 @@
     <main class="entry-body">
       <section class="sheet-card entry-card" aria-labelledby="entryHeading">
         <div class="sheet-card-header">
-          <span class="cell-ref">A1</span>
-          <h2 id="entryHeading">利用者名の入力</h2>
+          <span class="cell-ref">AUTH</span>
+          <h2 id="entryHeading">利用者認証</h2>
+        </div>
+
+        <!-- ログイン / 新規登録 切替タブ -->
+        <div id="authTabs" class="auth-tabs" role="tablist" aria-label="認証メニュー">
+          <button
+            id="tabLogin"
+            type="button"
+            class="auth-tab is-active"
+            role="tab"
+            aria-selected="true"
+            aria-controls="loginPanel"
+          >
+            ログイン
+          </button>
+          <button
+            id="tabRegister"
+            type="button"
+            class="auth-tab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="registerPanel"
+          >
+            新規登録
+          </button>
         </div>
 
         <div class="entry-content">
-          <p class="entry-note">
-            演習を開始する利用者名を入力してください。<br>
-            ※現在は先行公開版のため、パスワード・管理キーなしで開始できます（認証機能は順次連動予定です）。
-          </p>
+          <p id="authStatus" class="form-status" role="status" hidden></p>
+          <p id="authError" class="form-error" role="alert" hidden></p>
 
-          <form id="entryForm" class="entry-form" novalidate>
-            <div class="form-row">
-              <label for="usernameInput" class="form-label">ユーザー名</label>
-              <input
-                id="usernameInput"
-                name="username"
-                type="text"
-                class="excel-input"
-                maxlength="24"
-                autocomplete="username"
-                placeholder="例：山田太郎"
-                required
-              >
-            </div>
+          <!-- 1. ログインパネル -->
+          <div id="loginPanel" role="tabpanel" aria-labelledby="tabLogin">
+            <p class="entry-note">
+              ユーザーIDとパスワードでログインしてください。<br>
+              データ転送（Transfer）と同じアカウントでもそのままログインできます（初回のみ表示用ネームを設定します）。
+            </p>
 
-            <p id="entryError" class="form-error" role="alert" hidden></p>
+            <form id="loginForm" class="entry-form" novalidate>
+              <div class="form-row">
+                <label for="loginIdInput" class="form-label">ユーザーID（半角英数字4〜24文字）</label>
+                <input
+                  id="loginIdInput"
+                  type="text"
+                  class="excel-input"
+                  maxlength="24"
+                  autocomplete="username"
+                  placeholder="例：tanaka01"
+                  required
+                >
+              </div>
 
-            <div class="form-actions">
-              <button type="submit" class="excel-btn excel-btn-primary">演習画面へ進む</button>
-            </div>
-          </form>
+              <div class="form-row">
+                <label for="loginPasswordInput" class="form-label">パスワード（8文字以上）</label>
+                <input
+                  id="loginPasswordInput"
+                  type="password"
+                  class="excel-input"
+                  minlength="8"
+                  maxlength="72"
+                  autocomplete="current-password"
+                  required
+                >
+              </div>
+
+              <div class="form-actions">
+                <button id="loginSubmitBtn" type="submit" class="excel-btn excel-btn-primary">
+                  ログイン
+                </button>
+              </div>
+            </form>
+
+            <p class="auth-footnote">
+              ※パスワードを忘れた場合、再発行はできません。新しいアカウントを作成してください。
+            </p>
+          </div>
+
+          <!-- 2. 新規登録パネル -->
+          <div id="registerPanel" role="tabpanel" aria-labelledby="tabRegister" hidden>
+            <p class="entry-note">
+              初めて利用する方は、管理者から受け取った管理キーを使ってアカウントを作成してください。
+            </p>
+
+            <form id="registerForm" class="entry-form" novalidate>
+              <div class="form-row">
+                <label for="regLoginIdInput" class="form-label">ユーザーID（半角英数字4〜24文字）</label>
+                <input
+                  id="regLoginIdInput"
+                  type="text"
+                  class="excel-input"
+                  maxlength="24"
+                  autocomplete="username"
+                  placeholder="例：tanaka01"
+                  required
+                >
+              </div>
+
+              <div class="form-row">
+                <label for="regPasswordInput" class="form-label">パスワード（8文字以上）</label>
+                <input
+                  id="regPasswordInput"
+                  type="password"
+                  class="excel-input"
+                  minlength="8"
+                  maxlength="72"
+                  autocomplete="new-password"
+                  required
+                >
+              </div>
+
+              <div class="form-row">
+                <label for="regPasswordConfirmInput" class="form-label">パスワード確認</label>
+                <input
+                  id="regPasswordConfirmInput"
+                  type="password"
+                  class="excel-input"
+                  minlength="8"
+                  maxlength="72"
+                  autocomplete="new-password"
+                  required
+                >
+              </div>
+
+              <div class="form-row">
+                <label for="regDisplayNameInput" class="form-label">表示用ネーム（日本語・英数字可／ランキングに表示）</label>
+                <input
+                  id="regDisplayNameInput"
+                  type="text"
+                  class="excel-input"
+                  maxlength="24"
+                  autocomplete="off"
+                  value="たなかのこぶん1"
+                  required
+                >
+                <p id="regKobunNotice" class="field-warning">
+                  変更しない場合、ユーザー名がたなかのこぶんになります。
+                </p>
+                <p class="field-hint">
+                  ※表示用ネームは登録後に変更できません（変更するにはアカウントを作り直す必要があります）。
+                </p>
+              </div>
+
+              <div class="form-row">
+                <label for="regAdminKeyInput" class="form-label">管理キー</label>
+                <input
+                  id="regAdminKeyInput"
+                  type="password"
+                  class="excel-input"
+                  autocomplete="off"
+                  placeholder="配布された管理キーを入力"
+                  required
+                >
+              </div>
+
+              <div class="form-actions">
+                <button id="registerSubmitBtn" type="submit" class="excel-btn excel-btn-primary">
+                  アカウントを作成して開始
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- 3. 既存 transfer アカウント用：初回表示用ネーム設定パネル -->
+          <div id="setupProfilePanel" hidden>
+            <p class="entry-note">
+              既存アカウントでログインしました。<br>
+              DX能力向上システムで使用する<strong>表示用ネーム</strong>を設定してください（管理キーは不要です）。
+            </p>
+
+            <form id="setupProfileForm" class="entry-form" novalidate>
+              <div class="form-row">
+                <label for="setupDisplayNameInput" class="form-label">表示用ネーム（日本語・英数字可／ランキングに表示）</label>
+                <input
+                  id="setupDisplayNameInput"
+                  type="text"
+                  class="excel-input"
+                  maxlength="24"
+                  autocomplete="off"
+                  value="たなかのこぶん1"
+                  required
+                >
+                <p id="setupKobunNotice" class="field-warning">
+                  変更しない場合、ユーザー名がたなかのこぶんになります。
+                </p>
+                <p class="field-hint">
+                  ※表示用ネームは一度登録すると変更できません（変更するにはアカウントを作り直す必要があります）。
+                </p>
+              </div>
+
+              <div class="form-actions form-actions-split">
+                <button id="setupLogoutBtn" type="button" class="excel-btn">
+                  別アカウントでログイン
+                </button>
+                <button id="setupSubmitBtn" type="submit" class="excel-btn excel-btn-primary">
+                  この名前で演習を開始
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       </section>
     </main>
 
     <footer class="excel-statusbar">
-      <span>準備完了</span>
+      <span id="entryStatusBar">準備完了</span>
       <span>Pj tinywand / DX能力向上システム</span>
     </footer>
   </div>
 
   <script type="module">
-    import { getCurrentUser, loginWithUsername } from "./js/auth.js";
+    import {
+      getNextKobunDefaultName,
+      getSessionAndProfile,
+      loginWithPassword,
+      logout,
+      registerAccount,
+      setupProfileForExistingUser,
+    } from "./js/auth.js?v=20270101";
 
-    const form = document.getElementById("entryForm");
-    const input = document.getElementById("usernameInput");
-    const errorEl = document.getElementById("entryError");
+    const dom = {
+      authTabs: document.getElementById("authTabs"),
+      tabLogin: document.getElementById("tabLogin"),
+      tabRegister: document.getElementById("tabRegister"),
+      loginPanel: document.getElementById("loginPanel"),
+      registerPanel: document.getElementById("registerPanel"),
+      setupProfilePanel: document.getElementById("setupProfilePanel"),
+      authStatus: document.getElementById("authStatus"),
+      authError: document.getElementById("authError"),
+      entryStatusBar: document.getElementById("entryStatusBar"),
 
-    const existing = getCurrentUser();
-    if (existing) {
-      input.value = existing.username;
+      loginForm: document.getElementById("loginForm"),
+      loginIdInput: document.getElementById("loginIdInput"),
+      loginPasswordInput: document.getElementById("loginPasswordInput"),
+      loginSubmitBtn: document.getElementById("loginSubmitBtn"),
+
+      registerForm: document.getElementById("registerForm"),
+      regLoginIdInput: document.getElementById("regLoginIdInput"),
+      regPasswordInput: document.getElementById("regPasswordInput"),
+      regPasswordConfirmInput: document.getElementById("regPasswordConfirmInput"),
+      regDisplayNameInput: document.getElementById("regDisplayNameInput"),
+      regKobunNotice: document.getElementById("regKobunNotice"),
+      regAdminKeyInput: document.getElementById("regAdminKeyInput"),
+      registerSubmitBtn: document.getElementById("registerSubmitBtn"),
+
+      setupProfileForm: document.getElementById("setupProfileForm"),
+      setupDisplayNameInput: document.getElementById("setupDisplayNameInput"),
+      setupKobunNotice: document.getElementById("setupKobunNotice"),
+      setupLogoutBtn: document.getElementById("setupLogoutBtn"),
+      setupSubmitBtn: document.getElementById("setupSubmitBtn"),
+    };
+
+    let defaultKobunName = "たなかのこぶん1";
+
+    function clearMessages() {
+      dom.authError.hidden = true;
+      dom.authError.textContent = "";
+      dom.authStatus.hidden = true;
+      dom.authStatus.textContent = "";
     }
-    input.focus();
 
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const result = loginWithUsername(input.value);
-      if (!result.ok) {
-        errorEl.textContent = result.error;
-        errorEl.hidden = false;
-        input.focus();
-        return;
+    function showError(message) {
+      dom.authStatus.hidden = true;
+      dom.authError.textContent = message;
+      dom.authError.hidden = false;
+    }
+
+    function showStatus(message) {
+      dom.authError.hidden = true;
+      dom.authStatus.textContent = message;
+      dom.authStatus.hidden = false;
+    }
+
+    function updateKobunNotice(inputEl, noticeEl) {
+      const isDefault = inputEl.value.trim() === defaultKobunName;
+      noticeEl.hidden = !isDefault;
+    }
+
+    async function refreshDefaultKobunName() {
+      defaultKobunName = await getNextKobunDefaultName();
+      if (!dom.regDisplayNameInput.dataset.edited) {
+        dom.regDisplayNameInput.value = defaultKobunName;
       }
-      errorEl.hidden = true;
-      window.location.href = "./main.html";
+      if (!dom.setupDisplayNameInput.dataset.edited) {
+        dom.setupDisplayNameInput.value = defaultKobunName;
+      }
+      updateKobunNotice(dom.regDisplayNameInput, dom.regKobunNotice);
+      updateKobunNotice(dom.setupDisplayNameInput, dom.setupKobunNotice);
+    }
+
+    function showTab(mode) {
+      clearMessages();
+      dom.authTabs.hidden = false;
+      dom.setupProfilePanel.hidden = true;
+
+      const isLogin = mode === "login";
+      dom.tabLogin.classList.toggle("is-active", isLogin);
+      dom.tabLogin.setAttribute("aria-selected", String(isLogin));
+      dom.tabRegister.classList.toggle("is-active", !isLogin);
+      dom.tabRegister.setAttribute("aria-selected", String(!isLogin));
+
+      dom.loginPanel.hidden = !isLogin;
+      dom.registerPanel.hidden = isLogin;
+
+      if (isLogin) {
+        dom.loginIdInput.focus();
+      } else {
+        refreshDefaultKobunName();
+        dom.regLoginIdInput.focus();
+      }
+    }
+
+    async function showSetupProfileMode() {
+      clearMessages();
+      dom.authTabs.hidden = true;
+      dom.loginPanel.hidden = true;
+      dom.registerPanel.hidden = true;
+      dom.setupProfilePanel.hidden = false;
+      delete dom.setupDisplayNameInput.dataset.edited;
+      await refreshDefaultKobunName();
+      dom.setupDisplayNameInput.focus();
+      dom.setupDisplayNameInput.select();
+    }
+
+    dom.tabLogin.addEventListener("click", () => showTab("login"));
+    dom.tabRegister.addEventListener("click", () => showTab("register"));
+
+    dom.regDisplayNameInput.addEventListener("input", () => {
+      dom.regDisplayNameInput.dataset.edited = "true";
+      updateKobunNotice(dom.regDisplayNameInput, dom.regKobunNotice);
     });
+
+    dom.setupDisplayNameInput.addEventListener("input", () => {
+      dom.setupDisplayNameInput.dataset.edited = "true";
+      updateKobunNotice(dom.setupDisplayNameInput, dom.setupKobunNotice);
+    });
+
+    // ログイン処理
+    dom.loginForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      clearMessages();
+      dom.loginSubmitBtn.disabled = true;
+      dom.entryStatusBar.textContent = "認証中...";
+      showStatus("認証を確認しています...");
+
+      try {
+        const result = await loginWithPassword(
+          dom.loginIdInput.value,
+          dom.loginPasswordInput.value
+        );
+
+        if (!result.ok) {
+          showError(result.error);
+          dom.entryStatusBar.textContent = "認証エラー";
+          return;
+        }
+
+        if (result.needsProfileSetup) {
+          dom.entryStatusBar.textContent = "初回表示用ネームの設定";
+          await showSetupProfileMode();
+          return;
+        }
+
+        dom.entryStatusBar.textContent = "ログイン完了";
+        window.location.replace("./main.html");
+      } finally {
+        dom.loginSubmitBtn.disabled = false;
+      }
+    });
+
+    // 新規登録処理
+    dom.registerForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      clearMessages();
+      dom.registerSubmitBtn.disabled = true;
+      dom.entryStatusBar.textContent = "登録処理中...";
+      showStatus("アカウントを登録しています...");
+
+      try {
+        const enteredName = dom.regDisplayNameInput.value.trim();
+        const useDefaultKobun = enteredName === defaultKobunName;
+
+        const result = await registerAccount({
+          loginId: dom.regLoginIdInput.value,
+          password: dom.regPasswordInput.value,
+          passwordConfirm: dom.regPasswordConfirmInput.value,
+          displayName: enteredName,
+          useDefaultKobun,
+          adminKey: dom.regAdminKeyInput.value,
+        });
+
+        if (!result.ok) {
+          showError(result.error);
+          dom.entryStatusBar.textContent = "登録エラー";
+          return;
+        }
+
+        if (result.autoLoggedIn) {
+          dom.entryStatusBar.textContent = "登録完了";
+          window.location.replace("./main.html");
+          return;
+        }
+
+        showStatus("登録が完了しました。ログイン画面からログインしてください。");
+        dom.registerForm.reset();
+        showTab("login");
+      } finally {
+        dom.registerSubmitBtn.disabled = false;
+      }
+    });
+
+    // 既存 transfer アカウントの初回表示用ネーム設定
+    dom.setupProfileForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      clearMessages();
+      dom.setupSubmitBtn.disabled = true;
+      dom.entryStatusBar.textContent = "登録中...";
+      showStatus("表示用ネームを登録しています...");
+
+      try {
+        const enteredName = dom.setupDisplayNameInput.value.trim();
+        const useDefaultKobun = enteredName === defaultKobunName;
+
+        const result = await setupProfileForExistingUser({
+          displayName: enteredName,
+          useDefaultKobun,
+        });
+
+        if (!result.ok) {
+          showError(result.error);
+          dom.entryStatusBar.textContent = "登録エラー";
+          return;
+        }
+
+        dom.entryStatusBar.textContent = "設定完了";
+        window.location.replace("./main.html");
+      } finally {
+        dom.setupSubmitBtn.disabled = false;
+      }
+    });
+
+    dom.setupLogoutBtn.addEventListener("click", async () => {
+      await logout();
+      showTab("login");
+    });
+
+    // 初期状態チェック（すでにログイン済みなら自動振り分け）
+    async function init() {
+      dom.entryStatusBar.textContent = "認証状態を確認中...";
+      try {
+        const { user, profile } = await getSessionAndProfile();
+        if (user && profile) {
+          window.location.replace("./main.html");
+          return;
+        }
+        if (user && !profile) {
+          dom.entryStatusBar.textContent = "初回表示用ネームの設定";
+          await showSetupProfileMode();
+          return;
+        }
+      } catch (err) {
+        console.error("Session check failed:", err);
+      }
+
+      dom.entryStatusBar.textContent = "準備完了";
+      showTab("login");
+    }
+
+    init();
   </script>
 </body>
 </html>
