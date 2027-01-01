@@ -464,14 +464,20 @@ async function finalizeWithServer({
     dom.statusBarDetail.textContent = `評価 ${serverRes.score} 点`;
 
     if (levelCfg.model === "model1") {
-      const m1Cleared = serverRes.status === "cleared";
-      dom.resultStatus.textContent = m1Cleared ? "クリア" : "時間切れ";
+      const m1Timeout = serverRes.status === "timeout";
+      const m1Cleared =
+        !m1Timeout && (serverRes.clearedForUnlock || serverRes.score >= Number(levelCfg.unlockScore ?? 40));
+      const m1StatusLabel = m1Timeout ? "時間切れ" : m1Cleared ? "クリア" : "基準未達";
+      dom.resultStatus.textContent = m1StatusLabel;
       dom.resultStatus.dataset.cleared = m1Cleared ? "true" : "false";
-      dom.statusBarState.textContent = m1Cleared ? "完了" : "時間切れ";
+      dom.statusBarState.textContent = m1Timeout ? "時間切れ" : m1Cleared ? "クリア" : "基準未達";
 
       if (m1Cleared) {
-        setFeedback("success", "全問正解です。演習を完了しました。");
+        setFeedback("success", "全問正解・クリア基準達成です。演習を完了しました。");
         dom.resultNote.textContent = `計算対象秒数：${serverRes.flooredSec}秒（小数点以下切り捨て）${bestNote}${newlyUnlockedMsg}`;
+      } else if (!m1Timeout) {
+        setFeedback("error", `完走しましたが、クリア基準（${levelCfg.unlockScore}点以上）に届きませんでした。`);
+        dom.resultNote.textContent = `計算対象秒数：${serverRes.flooredSec}秒 / クリア基準 ${levelCfg.unlockScore}点未満${bestNote}`;
       } else {
         setFeedback("timeout", "時間切れです。入力を終了します。");
         dom.resultNote.textContent = "制限時間（40.00秒）を超過したため評価は0点です。";
