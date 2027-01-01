@@ -1,6 +1,6 @@
 import { supabase } from "./supabase-client.js?v=20261226a";
 
-const ASSET_VERSION = "20261226a";
+const ASSET_VERSION = "20270101a";
 const THEME_KEY = "tinywand_transfer_theme";
 
 const workspace =

@@ -556,8 +556,8 @@
       })
     );
 
-    const full = icon("full", "全画面表示", () => {
-      const expanded = box.classList.toggle("expanded");
+    const setExpanded = (expanded) => {
+      box.classList.toggle("expanded", expanded);
 
       document.body.classList.toggle(
         "expanding",
@@ -573,6 +573,10 @@
       if (!expanded) fit(ta);
 
       ta.focus();
+    };
+
+    const full = icon("full", "全画面表示", () => {
+      setExpanded(!box.classList.contains("expanded"));
     });
 
     actions.append(full);
@@ -582,9 +586,7 @@
         e.key === "Escape" &&
         box.classList.contains("expanded")
       ) {
-        box.classList.remove("expanded");
-        document.body.classList.remove("expanding");
-        fit(ta);
+        setExpanded(false);
       }
     });
 
